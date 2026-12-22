@@ -14,12 +14,12 @@
   "imports": {
     "@mbd/core/": "../../packages/core/src/",
     "@mbd/platform/": "../../packages/platform/src/",
-    "fflate": "npm:fflate@^0.8.3",
-    "mp4box": "npm:mp4box@^2.4.1",
+    "fflate": "npm:fflate@^0.8.4",
+    "mp4box": "npm:mp4box@^2.6.0",
     "@breezystack/lamejs": "npm:@breezystack/lamejs@1.2.7",
-    "react": "npm:react@^19.2.7",
-    "react-dom": "npm:react-dom@^19.2.7",
-    "react-dom/client": "npm:react-dom@^19.2.7/client"
+    "react": "npm:react@^19.3.1",
+    "react-dom": "npm:react-dom@^19.3.1",
+    "react-dom/client": "npm:react-dom@^19.3.1/client"
   },
   "unstable": ["sloppy-imports", "kv"],
   "nodeModulesDir": "auto",

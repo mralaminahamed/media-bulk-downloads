@@ -276,7 +276,7 @@ the build steps so a reviewer can reproduce the exact package.
 Build environment
 - OS: macOS, Linux, or Windows
 - Node.js 22 (see .nvmrc)
-- Yarn 4.17.1 via Corepack (pinned in package.json "packageManager")
+- Yarn 4.19.0 via Corepack (pinned in package.json "packageManager")
 
 Steps
 1. corepack enable

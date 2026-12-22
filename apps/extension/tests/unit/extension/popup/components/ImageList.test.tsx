@@ -730,7 +730,7 @@ describe('ImageList Component', () => {
     figures.forEach((fig) => {
       const style = (fig as HTMLElement).style;
       expect(style.contentVisibility).toBe('auto');
-      expect(style.containIntrinsicSize).toBe('auto 120px auto 120px');
+      expect(style.containIntrinsicSize).toBe('auto 120px');
     });
   });
 

@@ -12,6 +12,6 @@
     "idb-keyval": "^6.3.0"
   },
   "devDependencies": {
-    "@types/chrome": "^0.2.2"
+    "@types/chrome": "^0.3.10"
   }
 }

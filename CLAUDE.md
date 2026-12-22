@@ -2,8 +2,8 @@
 
 Cross-browser (Chrome · Firefox · Edge · Safari) Manifest-V3 extension that
 bulk-downloads images/video/audio from any page, built with **WXT** in a
-**yarn-workspaces monorepo**. Node **20.19+** (`.nvmrc` pins 22), **Corepack Yarn
-`4.17.1` — never npm**.
+**yarn-workspaces monorepo**. Node **22.22.2+** (`.nvmrc` pins 22), **Corepack Yarn
+`4.19.0` — never npm**.
 
 ## Commands (run from the repo root)
 

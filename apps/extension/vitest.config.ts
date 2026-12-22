@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { WxtVitest } from 'wxt/testing';
+import { WxtVitest } from 'wxt/testing/vitest-plugin';
 
 const chromeMockSetupLast = {
   name: 'chrome-mock-setup-last',
@@ -13,6 +13,7 @@ export default defineConfig({
     include: ['tests/unit/**/*.test.{ts,tsx}'],
     environment: 'jsdom',
     globals: true,
+    clearMocks: false,
     testTimeout: 15000,
     coverage: {
       provider: 'v8',

@@ -5,7 +5,7 @@ the checks your change must pass, and how work is proposed.
 
 ## Prerequisites
 
-- **Node 20.19+** (`.nvmrc` pins 22 for development)
+- **Node 22.22.2+** (`.nvmrc` pins 22 for development)
 - **Corepack-enabled Yarn.** This repo pins Yarn via Corepack. Do not use npm.
 
 ```bash

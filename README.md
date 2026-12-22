@@ -138,7 +138,7 @@ for Firefox 140+.
 [install Media Bulk Downloads](https://microsoftedge.microsoft.com/addons/detail/media-bulk-downloads/ihhhecmabfocelgmjafijchhhlpdlnll),
 one click, no account.
 
-**From source:** requires Node 20.19+ and Corepack Yarn (`.nvmrc` pins 22). The
+**From source:** requires Node 22.22.2+ and Corepack Yarn (`.nvmrc` pins 22). The
 build runs on [WXT](https://wxt.dev), which targets every browser from one codebase:
 
 ```bash
