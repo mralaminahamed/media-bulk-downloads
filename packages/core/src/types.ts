@@ -308,6 +308,18 @@ export interface RemoveExcludedMessage { type: 'REMOVE_EXCLUDED'; kind: Excluded
 /** Clear the whole blocklist. */
 export interface ClearExcludedMessage { type: 'CLEAR_EXCLUDED' }
 
+/** Open the page where the user picks the folder to compare downloads with. */
+export interface OpenFolderPageMessage { type: 'OPEN_FOLDER_PAGE' }
+/** Forget that folder and its file list. */
+export interface ClearFolderMessage { type: 'CLEAR_FOLDER' }
+/** Background → offscreen document: rescan the stored folder. */
+export interface FolderRescanMessage { type: 'FOLDER_RESCAN'; scannedAt: number }
+/** Offscreen document → background, sent before replying: a long scan can outlive
+ *  the worker, and a new message wakes it. `scannedAt` echoes the request. */
+export interface FolderRescannedMessage { type: 'FOLDER_RESCANNED'; scannedAt: number; result: FolderRescanResult }
+/** `gone`: the folder was forgotten or replaced meanwhile. `denied`: the browser withdrew access. */
+export type FolderRescanResult = { status: 'scanned'; count: number } | { status: 'gone' | 'denied' | 'failed' };
+
 /**
  * Download a pre-built ZIP archive. The archive is fetched + zipped in the
  * popup/bubble (which can fetch cross-origin and hold the bytes); the background
@@ -587,6 +599,10 @@ export type ChromeMessage =
   | AddExcludedMessage
   | RemoveExcludedMessage
   | ClearExcludedMessage
+  | OpenFolderPageMessage
+  | ClearFolderMessage
+  | FolderRescanMessage
+  | FolderRescannedMessage
   | CaptureStreamMessage
   | ListVariantsMessage
   | CaptureRunMessage

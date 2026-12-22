@@ -2,6 +2,7 @@ import {
   ArrowPathIcon, CheckCircleIcon, XCircleIcon, ClockIcon, XMarkIcon, ArrowTopRightOnSquareIcon,
 } from '@heroicons/react/24/outline';
 import type { QueueItem, QueueStatus } from '@mbd/storage/download-queue';
+import { isExtensionPage } from '@/extension/folder/is-extension-page';
 import { formatFileSize } from '@/extension/popup/components/ImageList';
 import { queueErrorMessage } from '@/extension/popup/components/queue-error-message';
 
@@ -32,6 +33,7 @@ export function QueueRow({ item, onCancel, onRetry, onRetryReferer, onOpen }: Qu
   // it so the bubble degrades to a plain retry instead of throwing.
   const canRefererRetry = typeof chrome?.permissions?.request === 'function';
   const { Icon, cls, label } = STATUS[item.status];
+  const match = item.inFolder && isExtensionPage() ? `Same file: ${item.inFolder}` : undefined;
   const pct =
     item.status === 'active' && item.totalBytes && item.totalBytes > 0
       ? Math.min(100, Math.round(((item.bytesReceived ?? 0) / item.totalBytes) * 100))
@@ -62,7 +64,18 @@ export function QueueRow({ item, onCancel, onRetry, onRetryReferer, onOpen }: Qu
         <span className="mbd:shrink-0 mbd:truncate mbd:text-(--ink-3)" title={queueErrorMessage(item.error)}>{queueErrorMessage(item.error)}</span>
       ) : null)}
 
-      {item.status === 'done' && (
+      {item.inFolder !== undefined && (
+        <>
+          <span className="mbd:shrink-0 mbd:text-(--ink-3)" title={match}>
+            Already in folder{match && <span className="mbd:sr-only">. {match}</span>}
+          </span>
+          <button type="button" aria-label="Download anyway" title="Download anyway" onClick={() => onRetry(item.id)} className={iconBtn}>
+            <ArrowPathIcon className="mbd:h-3.5 mbd:w-3.5" />
+          </button>
+        </>
+      )}
+
+      {item.status === 'done' && item.inFolder === undefined && (
         <button type="button" aria-label="Open file" title="Open file" onClick={() => onOpen(item.id)} className={iconBtn}>
           <ArrowTopRightOnSquareIcon className="mbd:h-3.5 mbd:w-3.5" />
         </button>

@@ -23,7 +23,7 @@ These are requested at install because core features depend on them.
 | `storage` | Keep your settings and history on your device. |
 | `tabs` | Read the active tab's URL and title, to label downloads and open a source page. |
 | `contextMenus` | Add the right-click actions (download all, download this image, and so on). |
-| `offscreen` | Assemble captured HLS and DASH streams into one file in a background document. |
+| `offscreen` | Assemble captured HLS and DASH streams into one file in a background document, and rescan the folder you chose for [duplicate checking](/media-bulk-downloads/guides/folder-check/). |
 | `<all_urls>` (host access) | Read media on whatever page you run it on. Collection stays on-device; it never phones home. |
 
 Host access is broad because the extension has to work on any page you choose to
@@ -49,7 +49,12 @@ use the feature, and you can decline.
 - **The opt-in exceptions.** Turning on
   [Resolve originals](/media-bulk-downloads/how-it-works/resolve-originals/) or
   [capturing a stream](/media-bulk-downloads/guides/stream-capture/) makes network
-  requests, and then only directly to the media's own site or CDN.
+  requests, and then only directly to the media's own site or CDN. So does
+  [checking a folder for duplicates](/media-bulk-downloads/guides/folder-check/):
+  each image is requested once more to compare it with your files.
+- **Folder access is yours to give.** The extension reads a folder only after you
+  pick it in the browser's own dialog. The files are read on your device and never
+  uploaded.
 
 ## Differences by browser
 

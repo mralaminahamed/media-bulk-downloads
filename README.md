@@ -82,6 +82,9 @@ It reads only what the page already loaded, so nothing leaves your device.
 - Find near-duplicates: an on-demand perceptual-hash (pHash) pass that hides
   lower-resolution copies of the same image and keeps the largest. It's reversible via
   the Duplicates filter, with a configurable similarity threshold in Settings.
+- Check a folder for duplicates: choose a folder, and images identical to a file
+  already in it are skipped, whatever the name and whichever program saved them
+  (Chrome, Edge, Firefox)
 - Collect across tabs: pull media from all or selected open tabs in a
   single pass and download the combined set, each file tagged with its own source
   tab (tab picker in the popup)

@@ -2,10 +2,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const { recordDownloads } = vi.hoisted(() => ({ recordDownloads: vi.fn(async () => {}) }));
 vi.mock('@mbd/storage/history', () => ({ recordDownloads }));
+const { checkFolder } = vi.hoisted(() => ({ checkFolder: vi.fn<(url: string) => Promise<string | undefined>>() }));
+const { notifyBatchDone } = vi.hoisted(() => ({ notifyBatchDone: vi.fn() }));
+vi.mock('@/extension/background/download/downloads', () => ({ notifyBatchDone }));
+vi.mock('@/extension/background/download/folder-check', () => ({ checkFolder }));
 
 import {
   initQueueDispatcher, enqueueDownloads, handleDownloadChanged, getQueueSnapshot, reconcileQueue,
-  cancelQueue, pollProgressForTest, __setProgressTimerForTest,
+  cancelQueue, retryQueueItem, pauseQueue, resumeQueue, forgetFolderMatches, pollProgressForTest, __setProgressTimerForTest,
 } from '@/extension/background/download/download-queue';
 import { QUEUE_KEY, saveQueue, loadQueue, MAX_ATTEMPTS } from '@mbd/storage/download-queue';
 
@@ -562,5 +566,103 @@ describe('expired signed URLs', () => {
     expect(snap.items[0].hotlink).toBeUndefined();
     expect(snap.items[0].useReferer).toBeUndefined();
     expect(dnrRules.length).toBe(0);
+  });
+});
+
+describe('queue dispatcher — folder check', () => {
+  const entry = (url: string) => ({ url, filename: `${url}.jpg`, folderCheck: true });
+
+  it('skips an image already in the folder without downloading or recording it', async () => {
+    checkFolder.mockResolvedValue('old/a.jpg');
+    await enqueueDownloads([entry('a')]);
+    await flush(); await flush();
+    expect((await getQueueSnapshot()).items[0]).toMatchObject({ status: 'done', inFolder: 'old/a.jpg' });
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+    expect(recordDownloads).not.toHaveBeenCalled();
+    expect(notifyBatchDone).toHaveBeenLastCalledWith(expect.objectContaining({ succeeded: 0, skipped: expect.any(Number) }));
+    expect(notifyBatchDone.mock.lastCall![0].skipped).toBeGreaterThan(0);
+  });
+
+  it('starts no download when paused during a check, and checks again on resume', async () => {
+    let finish!: (p?: string) => void;
+    checkFolder.mockReturnValueOnce(new Promise((r) => { finish = r; })).mockResolvedValue(undefined);
+    await enqueueDownloads([entry('a')]);
+    await flush();
+    await pauseQueue();
+    finish(undefined);
+    await flush(); await flush();
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+    expect((await getQueueSnapshot()).items[0].status).toBe('queued');
+    await resumeQueue();
+    await flush(); await flush();
+    expect(downloadOpts.map((o) => o.url)).toEqual(['a']);
+  });
+
+  it('opens one "Save as" dialog at a time', async () => {
+    initQueueDispatcher({ getConcurrency: () => 2, getSaveAs: () => true });
+    checkFolder.mockResolvedValue(undefined);
+    await enqueueDownloads([entry('a'), entry('b')]);
+    await flush(); await flush();
+    expect(downloadOpts).toHaveLength(1);
+    downloadCb!();
+    await flush(); await flush();
+    expect(downloadOpts).toHaveLength(2);
+    downloadCb!();
+    await flush();
+  });
+
+  it('forgets the names of matching files along with the folder', async () => {
+    checkFolder.mockResolvedValue('private/a.jpg');
+    await enqueueDownloads([entry('a')]);
+    await flush(); await flush();
+    await forgetFolderMatches();
+    expect((await getQueueSnapshot()).items[0]).toMatchObject({ status: 'done', inFolder: '' });
+  });
+
+  it('downloads when the check finds nothing or fails', async () => {
+    checkFolder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('x'));
+    await enqueueDownloads([entry('a'), entry('b')]);
+    await flush(); await flush();
+    expect(downloadOpts.map((o) => o.url).sort()).toEqual(['a', 'b']);
+  });
+
+  it('runs checks side by side, within the concurrency limit', async () => {
+    checkFolder.mockClear();
+    checkFolder.mockReturnValue(new Promise(() => {}));
+    await enqueueDownloads([entry('a'), entry('b'), entry('c')]);
+    await flush();
+    expect(checkFolder).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not download an item cancelled during its check', async () => {
+    let finish!: (p?: string) => void;
+    checkFolder.mockReturnValue(new Promise((r) => { finish = r; }));
+    await enqueueDownloads([entry('a')]);
+    await flush();
+    await cancelQueue('all');
+    finish(undefined);
+    await flush(); await flush();
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+  });
+
+  it('"download anyway" downloads a skipped item without a second check', async () => {
+    checkFolder.mockClear();
+    checkFolder.mockResolvedValue('old/a.jpg');
+    await enqueueDownloads([entry('a')]);
+    await flush(); await flush();
+    await retryQueueItem((await getQueueSnapshot()).items[0].id);
+    await flush(); await flush();
+    expect(checkFolder).toHaveBeenCalledTimes(1);
+    expect(downloadOpts.map((o) => o.url)).toEqual(['a']);
+  });
+
+  it('never adopts an earlier download for an item that was only being checked', async () => {
+    checkFolder.mockReturnValue(new Promise(() => {}));
+    await saveQueue({ paused: true, items: [{
+      id: 'x', url: 'a', filename: 'a.jpg', status: 'active', attempts: 0, readyAt: 0, addedAt: 0, claimedAt: 0, folderCheck: true,
+    }] });
+    (chrome.downloads.search as unknown as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 9, url: 'a', state: 'complete' }]);
+    await reconcileQueue();
+    expect((await loadQueue()).items[0].status).toBe('queued');
   });
 });

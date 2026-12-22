@@ -3,6 +3,7 @@ import { buildDownloadFilename } from '@mbd/core/collection/download-name';
 import { partitionByDownloaded, uniquifyBatchNames } from '@mbd/core/collection/download-dedupe';
 import { buildMediaSidecar, serializeSidecar } from '@mbd/core/download/metadata-sidecar';
 import type { EnqueueEntry, HistoryDraft } from '@mbd/storage/download-queue';
+import { loadFolderMeta } from '@mbd/storage/folder-index';
 import { currentSettings } from '@/extension/background/state';
 import { downloadedOnDiskKeys } from '@/extension/background/download/downloaded-keys';
 import { enqueueDownloads } from '@/extension/background/download/download-queue';
@@ -34,6 +35,7 @@ export async function buildEnqueueEntries(
   const paths = uniquifyBatchNames(
     toDownload.map((image, index) => buildDownloadFilename(image, index, currentSettings, sourcePage?.url)),
   );
+  const checkFolder = !!opts.skipDuplicates && (await loadFolderMeta()) !== undefined;
   const capturedAt = new Date().toISOString();
   const entries = toDownload.map((image, i): EnqueueEntry => {
     const filename = paths[i];
@@ -51,6 +53,7 @@ export async function buildEnqueueEntries(
 
     const entry: EnqueueEntry = { url: image.src, filename, history };
     if (image.expiresAt !== undefined) entry.expiresAt = image.expiresAt;
+    if (checkFolder && image.kind === 'image') entry.folderCheck = true;
     if (currentSettings.metadataSidecar) {
       entry.sidecar = serializeSidecar(buildMediaSidecar(image, image.sourcePage ?? sourcePage, capturedAt));
     }

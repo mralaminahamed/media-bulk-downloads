@@ -18,6 +18,8 @@ queue panel itself.
 flowchart LR
   Q["Queued"] --> A["Active (downloading)"]
   A --> D["Done"]
+  A -->|"Identical file found"| S["Already in folder"]
+  S -->|"Download anyway"| Q
   A --> F["Failed"]
   F -->|"Retry / Retry w/ referer"| Q
   Q -->|"Cancel"| X["Cancelled"]
@@ -39,6 +41,7 @@ Each row shows an item's status, file name, and a control that fits its state:
 | Queued | A clock icon and a Cancel button. |
 | Downloading | A live progress bar, percent, bytes received of total, and Cancel. |
 | Done | A check and an **Open file** button. |
+| Already in folder | An identical file is in the folder you chose, so nothing was saved. **Download anyway** saves it. See [Check a folder for duplicates](/media-bulk-downloads/guides/folder-check/). |
 | Failed | A short reason and a **Retry** button. |
 
 ## Controls

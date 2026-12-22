@@ -3,7 +3,7 @@ import {
   emptyQueue, enqueue, claimNext, activeCount, markActive, markDone,
   markFailed, scheduleRetry, cancel, retryFailed, clearDone,
   backoffMs, MAX_ATTEMPTS, setProgress, retryAllFailed, FINISHED_CAP,
-  recoverStuckActive,
+  recoverStuckActive, markInFolder,
 } from '@mbd/storage/download-queue';
 import type { QueueState, QueueItem } from '@mbd/storage/download-queue';
 
@@ -286,5 +286,35 @@ describe('expired items', () => {
     s = retryFailed(s, s.items[0].id, 5);
     expect(s.items[0].status).toBe('queued');
     expect(s.items[0].expired).toBeUndefined();
+  });
+});
+
+describe('folder check state', () => {
+  const active = (over: Partial<QueueItem>): QueueState => ({
+    paused: false,
+    items: [{ id: 'a', url: 'u', filename: 'f', status: 'active', attempts: 0, readyAt: 0, addedAt: 0, claimedAt: T0, ...over }],
+  });
+
+  it('enqueue carries folderCheck onto the item', () => {
+    const s = enqueue(emptyQueue(), [{ url: 'u', filename: 'f', folderCheck: true }], T0);
+    expect(s.items[0].folderCheck).toBe(true);
+  });
+
+  it('markInFolder finishes the item with the matching path', () => {
+    expect(markInFolder(active({ folderCheck: true }), 'a', 'old.jpg').items[0]).toMatchObject({ status: 'done', inFolder: 'old.jpg' });
+  });
+
+  it('retryFailed re-queues an already-in-folder item without checking again', () => {
+    const s = markInFolder(active({ folderCheck: true }), 'a', 'old.jpg');
+    const item = retryFailed(s, 'a', T0).items[0];
+    expect(item.status).toBe('queued');
+    expect(item.inFolder).toBeUndefined();
+    expect(item.folderCheck).toBeUndefined();
+  });
+
+  it('gives an item being checked 30 seconds before recovering it', () => {
+    const s = active({ folderCheck: true });
+    expect(recoverStuckActive(s, T0 + 29_000).items[0].status).toBe('active');
+    expect(recoverStuckActive(s, T0 + 31_000).items[0].status).toBe('queued');
   });
 });
