@@ -1,6 +1,6 @@
 # Privacy Policy for Media Bulk Downloads
 
-_Last updated: 2026-07-22_
+_Last updated: 2026-12-23_
 
 Media Bulk Downloads ("the extension") is a browser extension that finds images,
 video, and audio on the web page you are viewing and lets you preview, filter,
@@ -20,6 +20,10 @@ personal information.** All of its work happens locally in your browser.
 - **The active tab's URL and title.** Used only to label a download with the page
   it came from (shown in your local download history) and, when you click "Open
   source", to open that URL in a new tab.
+- **A folder you choose, if you choose one.** The optional duplicate check reads
+  the images in a folder you pick in the browser's own dialog, so it can skip
+  downloads that are already there. The files are read on your device and never
+  uploaded.
 
 ## What the extension stores (locally, on your device)
 
@@ -34,6 +38,10 @@ personal information.** All of its work happens locally in your browser.
   results. Local only, a list of your own choices.
 - **Your download queue**: the pending/in-progress batch, so it survives closing
   the popup and resumes interrupted items. Local only.
+- **A list of the images in the folder you chose** (only if you use the duplicate
+  check): each file's path, size, date, and a SHA-256 fingerprint, plus the
+  browser's reference to the folder in Chrome and Edge. Local only; never synced
+  or included in a backup.
 
 For durability, history, favourites, blocked sources, and the queue are also
 mirrored to an on-device IndexedDB store (requested via `navigator.storage.persist()`)
@@ -43,7 +51,7 @@ has no server and no analytics.
 
 You control all of it: clear download history from the History panel, and use
 **Settings → Data** to **reset all settings to defaults** or **clear all local
-data** (history, favourites, and blocked sources) in one step. You can also export
+data** (history, favourites, blocked sources, and the folder list) in one step. You can also export
 any of it to a JSON file and re-import it (Settings → Backup).
 
 ## Network requests
@@ -65,6 +73,10 @@ no identifying information beyond a normal browser request to that host:
   stream) fetches the stream's manifest and its media segments from the stream's
   own host to assemble the file locally. Nothing about you is sent; it only
   requests the segments the player itself would.
+- **Checking a folder for duplicates** (off until you choose a folder) requests
+  each image once from its own host before downloading it, with the cookies your
+  browser has for that host, as the download itself does. The comparison happens on
+  your device.
 - A **passive network sniffer** notes the request URLs of `.m3u8` / `.mpd`
   manifests the page's own player fetches, so a stream that never appears in the
   page can still be captured. It only observes request URLs (never response

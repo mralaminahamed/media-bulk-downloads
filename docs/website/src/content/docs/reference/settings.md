@@ -38,6 +38,7 @@ The tables below list every setting, its default, and what it controls.
 | Resolve exact originals (network requests) | Off | Fetch the exact highest-resolution file from supported hosts. See [Resolve originals](/media-bulk-downloads/how-it-works/resolve-originals/). |
 | Capture video streams (HLS & DASH) | Off | Surface `.m3u8` / `.mpd` streams as capture items. See [Stream capture](/media-bulk-downloads/guides/stream-capture/). |
 | Smart page defaults | On | Seed filters from the page type on first scan. |
+| Choose folder / Manage folder | none | Also skip images identical to a file in a folder you choose. See [Check a folder for duplicates](/media-bulk-downloads/guides/folder-check/). |
 | Remember scan behaviour per site | On | Reuse a site's learned deep-scan behaviour on your next visit. Powers "Reset this site" (see [Per-site overrides](#per-site-overrides)). |
 | Deep scan: max items | 1000 | Stop after this many new items (50 to 5000). See [Deep scan](/media-bulk-downloads/guides/deep-scan/). |
 | Deep scan: max time | 20 s | Stop after this many seconds (5 to 120). |

@@ -1,13 +1,14 @@
 import {
   loadQueue, saveQueue, enqueue, claimNext, markActive, markDone, markFailed,
   scheduleRetry, cancel, retryFailed, setProgress, clearDone, retryAllFailed,
-  recoverStuckActive, RECOVER_GRACE_MS,
+  recoverStuckActive, isStuckClaim, markInFolder,
   type EnqueueEntry, type QueueState, type QueueItem,
 } from '@mbd/storage/download-queue';
 import { recordDownloads } from '@mbd/storage/history';
 import { isLeaseExpired } from '@mbd/core/net/url-lease';
 import { notifyBatchDone } from '@/extension/background/download/downloads';
 import { applyRefererRule, removeRefererRule, hasDnrPermission } from '@/extension/background/download/hotlink-rewrite';
+import { checkFolder } from '@/extension/background/download/folder-check';
 import { scheduleSidecar } from '@/extension/background/download/sidecar-writer';
 import { platform } from '@/extension/platform';
 import type { DownloadRecord } from '@mbd/platform';
@@ -96,34 +97,67 @@ export async function pump(): Promise<void> {
       batch.failed++;
       continue;
     }
-    let ruleId: number | undefined;
-    if (claimed.useReferer) {
-      try {
-        ruleId = await applyRefererRule(claimed.url, claimed.history?.sourcePageUrl);
-        const rid = ruleId;
-        await withState(async (s) => ({
-          state: { ...s, items: s.items.map((i) => (i.id === claimed.id ? { ...i, ruleId: rid } : i)) },
-          value: null,
-        }));
-      } catch {
-        if (ruleId != null) await removeRefererRule(ruleId).catch(() => {});
-        ruleId = undefined;
-      }
-    }
-    const downloadId = await startDownload(claimed.url, claimed.filename);
-    if (downloadId === undefined) {
-      if (ruleId != null) await removeRefererRule(ruleId);
-      await withState(async (s) => ({
-        state: scheduleRetry({ ...s, items: s.items.map((i) => (i.id === claimed.id ? { ...i, ruleId: undefined } : i)) }, claimed.id, Date.now()),
-        value: null,
-      }));
-    } else {
-      if (claimed.sidecar) scheduleSidecar(downloadId, claimed.filename, claimed.sidecar);
-      await withState(async (s) => ({ state: markActive(s, claimed.id, downloadId), value: null }));
-      ensureProgressPoll();
-    }
+    if (claimed.folderCheck) void checkThenDispatch(claimed);
+    else await dispatch(claimed);
   }
   await armRetryNudge();
+}
+
+/** Compare a claimed image with the user's folder, then skip or download it. Not
+ *  awaited by pump(), so checks run side by side; each holds its concurrency slot. */
+async function checkThenDispatch(claimed: QueueItem): Promise<void> {
+  const path = await checkFolder(claimed.url).catch(() => undefined);
+  const settle = () => settleCheck(claimed, path);
+  // One "Save as" dialog at a time, as pump() does for unchecked items.
+  if (deps.getSaveAs()) await (settling = settling.then(settle, settle));
+  else await settle();
+  void pump();
+  void notifyIfDrained();
+}
+
+let settling: Promise<void> = Promise.resolve();
+
+async function settleCheck(claimed: QueueItem, path: string | undefined): Promise<void> {
+  const item = await withState(async (s) => {
+    const cur = s.items.find((i) => i.id === claimed.id && i.status === 'active' && i.folderCheck);
+    if (!cur) return { state: s, value: null };
+    if (path !== undefined) return { state: markInFolder(s, cur.id, path), value: cur };
+    const next: QueueItem = s.paused
+      ? { ...cur, status: 'queued', claimedAt: undefined }
+      : { ...cur, folderCheck: undefined, claimedAt: Date.now() };
+    return { state: { ...s, items: s.items.map((i) => (i.id === cur.id ? next : i)) }, value: s.paused ? null : next };
+  });
+  if (item && path === undefined) await dispatch(item);
+  else if (item) batch.skipped++;
+}
+
+async function dispatch(claimed: QueueItem): Promise<void> {
+  let ruleId: number | undefined;
+  if (claimed.useReferer) {
+    try {
+      ruleId = await applyRefererRule(claimed.url, claimed.history?.sourcePageUrl);
+      const rid = ruleId;
+      await withState(async (s) => ({
+        state: { ...s, items: s.items.map((i) => (i.id === claimed.id ? { ...i, ruleId: rid } : i)) },
+        value: null,
+      }));
+    } catch {
+      if (ruleId != null) await removeRefererRule(ruleId).catch(() => {});
+      ruleId = undefined;
+    }
+  }
+  const downloadId = await startDownload(claimed.url, claimed.filename);
+  if (downloadId === undefined) {
+    if (ruleId != null) await removeRefererRule(ruleId);
+    await withState(async (s) => ({
+      state: scheduleRetry({ ...s, items: s.items.map((i) => (i.id === claimed.id ? { ...i, ruleId: undefined } : i)) }, claimed.id, Date.now()),
+      value: null,
+    }));
+  } else {
+    if (claimed.sidecar) scheduleSidecar(downloadId, claimed.filename, claimed.sidecar);
+    await withState(async (s) => ({ state: markActive(s, claimed.id, downloadId), value: null }));
+    ensureProgressPoll();
+  }
 }
 
 async function interruptError(change: DownloadChange): Promise<string | undefined> {
@@ -304,6 +338,16 @@ export async function getQueueSnapshot(): Promise<QueueState> {
   return loadQueue();
 }
 
+/** Drop the names of matching files once the user has forgotten the folder. */
+export async function forgetFolderMatches(): Promise<void> {
+  await withState(async (s) => ({
+    state: s.items.some((i) => i.inFolder)
+      ? { ...s, items: s.items.map((i) => (i.inFolder ? { ...i, inFolder: '' } : i)) }
+      : s,
+    value: null,
+  }));
+}
+
 export async function clearDoneQueue(): Promise<void> {
   await withState(async (s) => ({ state: clearDone(s), value: null }));
 }
@@ -328,9 +372,7 @@ export async function reconcileQueue(): Promise<void> {
   }
   const now = Date.now();
 
-  const stuckNoId = snapshot.items.filter(
-    (i) => i.status === 'active' && i.downloadId === undefined && now - (i.claimedAt ?? 0) > RECOVER_GRACE_MS,
-  );
+  const stuckNoId = snapshot.items.filter((i) => isStuckClaim(i, now));
   if (stuckNoId.length) {
     // The SW died in the window between claimNext() persisting `active` and
     // markActive() persisting the id chrome returned — but chrome.downloads may
@@ -340,6 +382,8 @@ export async function reconcileQueue(): Promise<void> {
     let recent: DownloadRecord[];
     try { recent = await platform.downloader.search({ limit: 100 }); } catch { recent = []; }
     for (const it of stuckNoId) {
+      // Still being checked, so never dispatched: a matching download is an older one.
+      if (it.folderCheck) continue;
       const hit = recent.find((d) => d.url === it.url && (d.state === 'complete' || d.state === 'in_progress'));
       if (!hit) continue;
       if (hit.state === 'complete') {

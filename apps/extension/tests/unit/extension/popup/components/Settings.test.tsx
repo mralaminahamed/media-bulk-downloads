@@ -775,7 +775,7 @@ describe('Settings Component', () => {
       selectTab(/Data/i);
       await confirm(/clear all data/i);
       const types = (chrome.runtime.sendMessage as Mock).mock.calls.map((c) => c[0]?.type);
-      expect(types).toEqual(expect.arrayContaining(['CLEAR_FAVOURITES', 'CLEAR_HISTORY', 'CLEAR_EXCLUDED']));
+      expect(types).toEqual(expect.arrayContaining(['CLEAR_FAVOURITES', 'CLEAR_HISTORY', 'CLEAR_EXCLUDED', 'CLEAR_FOLDER']));
       expect(mockOnSettingsChange).not.toHaveBeenCalled();
     });
   });

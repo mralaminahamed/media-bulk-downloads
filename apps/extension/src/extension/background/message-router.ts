@@ -14,6 +14,7 @@ import { buildMediaSidecar, serializeSidecar } from '@mbd/core/download/metadata
 import { recordDownloads, removeEntry, clearHistory, restoreHistory, loadHistory, srcsStillOnDisk, diskState } from '@mbd/storage/history';
 import { addFavourite, removeFavourite, clearFavourites, restoreFavourites } from '@mbd/storage/favourites';
 import { addExcluded, removeExcluded, clearExcluded, restoreExcluded } from '@mbd/storage/excluded';
+import { clearFolder } from '@mbd/storage/folder-index';
 import { savePerHostSettings, clearPerHostSettings } from '@mbd/storage/per-host-settings';
 import { clearScanMemoryForHost, saveScanMemoryForHost } from '@mbd/storage/per-host-scan-memory';
 import { streamErrorMessage } from '@mbd/core/download/stream/stream-error-message';
@@ -25,8 +26,9 @@ import { retryingFetch } from '@mbd/core/net/retry';
 import { readBoundedText } from '@mbd/core/download/stream/bounded-fetch';
 import {
   pauseQueue, resumeQueue, cancelQueue, retryQueueItem, getQueueSnapshot,
-  clearDoneQueue, retryAllFailedQueue, openQueueItem,
+  clearDoneQueue, retryAllFailedQueue, openQueueItem, forgetFolderMatches,
 } from '@/extension/background/download/download-queue';
+import { applyRescan } from '@/extension/background/download/folder-check';
 import { enqueueMedia } from '@/extension/background/download/enqueue-media';
 import { scheduleSidecar } from '@/extension/background/download/sidecar-writer';
 import { platform } from '@/extension/platform';
@@ -276,6 +278,15 @@ export const messageRouter: MessageRouter = {
   ADD_EXCLUDED: (message) => { void addExcluded(message.entry); },
   REMOVE_EXCLUDED: (message) => { void removeExcluded(message.kind, message.value); },
   CLEAR_EXCLUDED: () => { void clearExcluded(); },
+  OPEN_FOLDER_PAGE: () => { void chrome.tabs.create({ url: chrome.runtime.getURL('folder.html') }); },
+  CLEAR_FOLDER: (_message, _sender, respond) => {
+    void clearFolder().then(forgetFolderMatches).then(() => respond({ status: 'success', message: 'Cleared' }));
+    return true;
+  },
+  FOLDER_RESCANNED: (message, _sender, respond) => {
+    void applyRescan(message).then(() => respond({ status: 'success', message: 'Updated' }));
+    return true;
+  },
 
   RESOLVE_ORIGINALS: (message, sender, respond) => {
     const seen = new Set<string>();

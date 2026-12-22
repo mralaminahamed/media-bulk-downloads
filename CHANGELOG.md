@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Skip images that are already in a folder you choose.** Pick a folder under
+  Settings → Media, and an image is skipped when an identical file is already
+  there, whatever its name and whichever program saved it. The queue shows "Already
+  in folder" with a "Download anyway" button. Chrome and Edge refresh the list
+  automatically; in Firefox you rescan by choosing the folder again. Off until you
+  choose a folder, and your files never leave your device. No new permissions.
+
 ## [1.4.0] - 2026-09-13
 
 ### Added

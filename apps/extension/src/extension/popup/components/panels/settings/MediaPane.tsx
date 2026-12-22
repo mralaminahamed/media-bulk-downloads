@@ -3,6 +3,7 @@ import { SettingsPaneProps } from '@mbd/core/types';
 import { NumberField } from '@/extension/popup/components/fields/NumberField';
 import { ToggleRow } from '@/extension/popup/components/fields/ToggleRow';
 import { AdvancedDisclosure } from '@/extension/popup/components/panels/settings/AdvancedDisclosure';
+import { FolderCheckRow } from '@/extension/popup/components/panels/settings/FolderCheckRow';
 import { platform } from '@/extension/platform';
 
 const MediaPane: React.FC<SettingsPaneProps> = ({
@@ -81,6 +82,7 @@ const MediaPane: React.FC<SettingsPaneProps> = ({
       checked={settings.skipDuplicateDownloads}
       onToggle={() => toggle('skipDuplicateDownloads')}
     />
+    {settings.skipDuplicateDownloads && (import.meta.env.BROWSER as string) !== 'safari' && <FolderCheckRow />}
 
     <AdvancedDisclosure id="adv-media" defaultOpen={advancedDefaultOpen}>
       <div className="mbd:grid mbd:grid-cols-2 mbd:gap-3">

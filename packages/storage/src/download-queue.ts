@@ -48,6 +48,12 @@ export interface QueueItem {
    *  same URL cannot succeed, so the popup offers no retry and scheduleRetry
    *  leaves it alone. */
   expired?: boolean;
+  /** Compare this image with the user's chosen folder before downloading it.
+   *  Cleared once the check has run. */
+  folderCheck?: boolean;
+  /** Path of the identical file found in the chosen folder. Set on a `done` item
+   *  that was therefore not downloaded. */
+  inFolder?: string;
 }
 
 export interface QueueState {
@@ -63,6 +69,8 @@ export interface EnqueueEntry {
   sidecar?: string;
   /** See QueueItem.expiresAt. */
   expiresAt?: number;
+  /** See QueueItem.folderCheck. */
+  folderCheck?: boolean;
 }
 
 export const MAX_ATTEMPTS = 3;
@@ -111,7 +119,7 @@ export function enqueue(state: QueueState, entries: EnqueueEntry[], now: number)
     additions.push({
       id: makeId(now), url: e.url, filename: e.filename, status: 'queued',
       attempts: 0, readyAt: now, addedAt: now, history: e.history, sidecar: e.sidecar,
-      expiresAt: e.expiresAt,
+      expiresAt: e.expiresAt, folderCheck: e.folderCheck,
     });
   }
   return { ...state, items: pruneFinished([...state.items, ...additions]) };
@@ -151,6 +159,10 @@ export function markDone(state: QueueState, id: string): QueueState {
   return patch(state, id, (i) => ({ ...i, status: 'done' }));
 }
 
+export function markInFolder(state: QueueState, id: string, path: string): QueueState {
+  return patch(state, id, (i) => ({ ...i, status: 'done', inFolder: path, folderCheck: undefined, claimedAt: undefined }));
+}
+
 export function markFailed(
   state: QueueState,
   id: string,
@@ -188,6 +200,16 @@ export function scheduleRetry(state: QueueState, id: string, now: number): Queue
  *  any realistic download()-callback latency. */
 export const RECOVER_GRACE_MS = 10_000;
 
+/** The same grace for an item still being compared with the chosen folder, which
+ *  can take a 10s rescan wait plus a 15s request. */
+export const FOLDER_CHECK_GRACE_MS = 30_000;
+
+/** Whether an `active` item without a downloadId was abandoned rather than just claimed. */
+export function isStuckClaim(i: QueueItem, now: number): boolean {
+  return i.status === 'active' && i.downloadId === undefined
+    && now - (i.claimedAt ?? 0) > (i.folderCheck ? FOLDER_CHECK_GRACE_MS : RECOVER_GRACE_MS);
+}
+
 /** Recover any item stuck `active` with NO downloadId at all for longer than
  *  RECOVER_GRACE_MS — the SW died in the window between claimNext() persisting
  *  `status:'active'` and markActive() attaching the real id returned by
@@ -202,7 +224,7 @@ export const RECOVER_GRACE_MS = 10_000;
  *  legacy stuck items already sitting in storage still get recovered. */
 export function recoverStuckActive(state: QueueState, now: number): QueueState {
   const items = state.items.map((i) =>
-    i.status === 'active' && i.downloadId === undefined && now - (i.claimedAt ?? 0) > RECOVER_GRACE_MS
+    isStuckClaim(i, now)
       ? { ...i, status: 'queued' as const, readyAt: now, ruleId: undefined, claimedAt: undefined }
       : i,
   );
@@ -216,10 +238,11 @@ export function cancel(state: QueueState, target: string): QueueState {
 
 export function retryFailed(state: QueueState, id: string, now: number, useReferer = false): QueueState {
   return patch(state, id, (i) =>
-    i.status === 'failed'
+    i.status === 'failed' || i.inFolder !== undefined
       ? {
           ...i, status: 'queued', attempts: 0, error: undefined, readyAt: now,
           downloadId: undefined, hotlink: undefined, expired: undefined,
+          inFolder: undefined, folderCheck: undefined,
           useReferer: useReferer || undefined,
           bytesReceived: undefined, totalBytes: undefined,
         }

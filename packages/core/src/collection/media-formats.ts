@@ -120,3 +120,10 @@ export const MEDIA_EXT_URL_RE = new RegExp(
   `\\.(?:${escapeAlt(IMAGE_PATH_EXTS)}|${escapeAlt(AV_EXTS)})(?:$|[?#])`,
   'i',
 );
+
+/** Whether a file path or name ends in a known image extension. */
+export function isImagePath(path: string): boolean {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 && isImageExt(name.slice(dot + 1));
+}

@@ -168,7 +168,8 @@ const Settings: React.FC<SettingsProps> = ({ onClose, onSettingsChange, settings
     sendRuntimeMessage({ type: 'CLEAR_FAVOURITES' });
     sendRuntimeMessage({ type: 'CLEAR_HISTORY' });
     sendRuntimeMessage({ type: 'CLEAR_EXCLUDED' });
-    setBackupNote('Cleared favourites, history, and blocked sources.');
+    sendRuntimeMessage({ type: 'CLEAR_FOLDER' });
+    setBackupNote('Cleared favourites, history, blocked sources, and the folder list.');
   };
 
   return (

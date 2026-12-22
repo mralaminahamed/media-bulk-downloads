@@ -21,6 +21,8 @@ stays consistent. For the surfaces and message flow around these stores, see
 | Download queue | `chrome.storage.local` | `downloadQueue` | In-flight and recent downloads. |
 | Per-site overrides | `chrome.storage.local` | `perHostSettings` | Per-domain settings overrides. |
 | Per-site scan memory | `chrome.storage.local` | `perHostScanMemory` | Learned scroll/settle timings (numbers only). |
+| Checked folder: summary | `chrome.storage.local` | `folderIndexMeta` | Folder name, image count, last scan. |
+| Checked folder: list and handle | IndexedDB only | `folderIndexRecords`, `folderIndexHandle` | Path, size, date and SHA-256 of each image; the browser's folder handle (Chrome, Edge). |
 
 ## The sync boundary: what leaves the device
 
@@ -104,8 +106,8 @@ the [Settings reference](/media-bulk-downloads/reference/settings/#per-site-over
 
 A [backup](/media-bulk-downloads/guides/backup-restore/) is a versioned JSON file
 (`app: "media-bulk-downloads"`, `version: 1`) containing your settings,
-favourites, history, and blocklist. It does not include the transient queue or the
-per-site stores. On export, favourites and history are run through a sanitizer that
+favourites, history, and blocklist. It does not include the transient queue, the
+per-site stores, or the checked folder. On export, favourites and history are run through a sanitizer that
 strips signed-URL secrets from saved links and marks them redacted. On import,
 settings pass through the same clamping as a normal load, and entries are validated
 (http(s) only, numeric timestamps), so a hand-edited or foreign file cannot inject

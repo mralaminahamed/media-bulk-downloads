@@ -54,6 +54,7 @@ export default defineConfig({
             { label: 'Stream capture (HLS & DASH)', slug: 'guides/stream-capture' },
             { label: 'Deep scan', slug: 'guides/deep-scan' },
             { label: 'Find near-duplicates', slug: 'guides/near-duplicates' },
+            { label: 'Check a folder for duplicates', slug: 'guides/folder-check' },
             { label: 'Collect across tabs', slug: 'guides/collect-across-tabs' },
             { label: 'Favourites', slug: 'guides/favourites' },
             { label: 'History', slug: 'guides/history' },

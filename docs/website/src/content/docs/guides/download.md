@@ -63,12 +63,16 @@ safety rules that keep a path inside `Downloads/` are documented in
 
 ## Skipping duplicates and de-colliding names
 
-Two independent steps run before any download starts.
+Three independent steps avoid duplicates.
 
 **Skip files already on disk.** When `skipDuplicateDownloads` is on (and the download is not an explicit re-download), `partitionByDownloaded` splits the batch into `keep` and `skipped` by canonical
 src key. The "already downloaded"
 set comes from `downloadedOnDiskKeys()`: it loads the download history and runs one `chrome.downloads.search({ limit: 0 })` (no row cap, so a heavy downloader's older entries aren't dropped and
 re-offered), then keeps only the entries whose file still exists. Any error yields an empty set, so a dedup hiccup never blocks a download. Skipped items are counted, not saved.
+
+**Skip files identical to one in a chosen folder.** When the user has chosen a [folder to check](/media-bulk-downloads/guides/folder-check/), `enqueueMedia` marks each image `folderCheck`, and the queue calls
+`checkFolder` just before dispatch. It requests the image, stops if the reported size matches no listed file, and otherwise compares SHA-256 hashes. A match ends the row as `done` with `inFolder` set, without a
+download or a history entry. Any doubt (error, redirect, timeout) means a normal download.
 
 **De-collide within the batch.** `uniquifyBatchNames` walks the built relative paths; when two distinct items derive the same path, it inserts `-2`, `-3`, … before the basename's extension
 (`image.png`, `image-2.png`), keeping the directory. Matching is case-insensitive (Windows/macOS). This is why you never see Chrome's " (2)" *within* one batch.
