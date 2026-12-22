@@ -2,6 +2,12 @@ import { test as base, chromium, expect as baseExpect, type BrowserContext, type
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+// Fixture pages point at real CDNs; a 404 there swaps the tile's <img> for a placeholder mid-assertion.
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 const extensionPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '.output', 'chrome-mv3');
 
 /**
@@ -19,6 +25,11 @@ export const test = base.extend<{ context: BrowserContext; extensionId: string }
         `--load-extension=${extensionPath}`,
       ],
     });
+    await context.route(/^https:/, (route) =>
+      route.request().resourceType() === 'image'
+        ? route.fulfill({ contentType: 'image/png', body: PIXEL })
+        : route.fallback(),
+    );
     await use(context);
     await context.close();
   },

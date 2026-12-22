@@ -13,7 +13,6 @@ export default defineConfig({
     }),
     starlight({
       title: 'Media Bulk Downloads',
-      tagline: 'Bulk-download images, video & audio from any web page — fast and private.',
       favicon: '/favicon.svg',
       logo: { src: './src/assets/logo.svg', alt: 'Media Bulk Downloads' },
       social: [

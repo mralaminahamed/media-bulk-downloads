@@ -5,8 +5,8 @@ description: "Install, build, and load Media Bulk Downloads unpacked, then scan 
 
 ## Prerequisites
 
-- Node 20.19 or newer. `.nvmrc` pins 22.
-- Yarn 4 through Corepack. The repo pins `yarn@4.17.1` via `packageManager`.
+- Node 22.22.2 or newer. `.nvmrc` pins 22.
+- Yarn 4 through Corepack. The repo pins `yarn@4.19.0` via `packageManager`.
 - A Chromium browser (Chrome or Edge) and/or Firefox 140+.
 
 ```bash

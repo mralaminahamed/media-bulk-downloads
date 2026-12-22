@@ -419,7 +419,7 @@ Chromium package from source:
 Build environment
 - OS: macOS, Linux, or Windows (WXT is cross-platform; the OS does not affect output)
 - Node.js 22 (repo pins it in .nvmrc)
-- Yarn 4.17.1 via Corepack (pinned in package.json "packageManager") — no global install needed
+- Yarn 4.19.0 via Corepack (pinned in package.json "packageManager") — no global install needed
 
 Steps
 1. git clone https://github.com/mralaminahamed/media-bulk-downloads.git

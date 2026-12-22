@@ -1,4 +1,4 @@
-import { build } from 'npm:vite@^8.1.5';
+import { build } from 'npm:vite@^8.4.5';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));

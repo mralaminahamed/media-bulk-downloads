@@ -5,6 +5,9 @@ import { configure } from '@testing-library/react';
 // v8 coverage instrumentation + parallel workers can starve a worker's event
 configure({ asyncUtilTimeout: 8000 });
 
+// Vitest 5 copies WXT's env flags into process.env, turning `false` into the truthy string 'false'
+delete process.env.FIREFOX;
+
 if (!(Blob.prototype as { arrayBuffer?: unknown }).arrayBuffer) {
     (Blob.prototype as { arrayBuffer: () => Promise<ArrayBuffer> }).arrayBuffer = function (this: Blob) {
         return new Promise<ArrayBuffer>((resolve, reject) => {

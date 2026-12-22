@@ -7,7 +7,7 @@ description: Develop in this WXT Manifest-V3 yarn-workspaces monorepo — where 
 
 Built with **[WXT](https://wxt.dev)** from a yarn-workspaces monorepo
 (`workspaces: ["packages/*", "apps/*"]`). Always **Corepack Yarn**, never npm.
-Node **20.19+** (`.nvmrc` pins 22).
+Node **22.22.2+** (`.nvmrc` pins 22).
 
 ## Where code lives — the four workspaces
 
