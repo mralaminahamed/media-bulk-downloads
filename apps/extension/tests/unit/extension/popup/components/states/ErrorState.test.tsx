@@ -1,9 +1,35 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ErrorState } from '@/extension/popup/components/states/ErrorState';
 
+const reloadActiveTab = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('@/extension/shared/active-tab/collect-active-tab', () => ({ reloadActiveTab }));
+
 describe('ErrorState', () => {
+  it('asks for site access, and rescans only once it is granted', async () => {
+    const onRetry = vi.fn();
+    const request = vi.mocked(chrome.permissions.request as (p: unknown) => Promise<boolean>);
+    render(<ErrorState message="nope" fix="allow" onRetry={onRetry} />);
+    request.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: /allow access/i }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(request).toHaveBeenCalledWith({ origins: ['<all_urls>'] });
+    expect(onRetry).not.toHaveBeenCalled();
+    request.mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole('button', { name: /allow access/i }));
+    await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
+  });
+
+  it('reloads the tab, then rescans', async () => {
+    const onRetry = vi.fn();
+    render(<ErrorState message="nope" fix="reload" onRetry={onRetry} />);
+    fireEvent.click(screen.getByRole('button', { name: /reload this tab/i }));
+    expect(screen.getByRole('button', { name: /reloading/i })).toBeDisabled();
+    await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
+    expect(reloadActiveTab).toHaveBeenCalled();
+  });
+
   it('strips the "Can\'t read this page:" prefix and shows the remaining message', () => {
     render(<ErrorState message="Can't read this page: boom happened" onRetry={vi.fn()} />);
     expect(screen.getByText('boom happened')).toBeInTheDocument();

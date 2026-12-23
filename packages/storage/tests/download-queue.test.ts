@@ -1,9 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, type Mock } from 'vitest';
 import {
   emptyQueue, enqueue, claimNext, activeCount, markActive, markDone,
   markFailed, scheduleRetry, cancel, retryFailed, clearDone,
   backoffMs, MAX_ATTEMPTS, setProgress, retryAllFailed, FINISHED_CAP,
-  recoverStuckActive, markInFolder,
+  recoverStuckActive, markInFolder, loadQueue, saveQueue, QUEUE_KEY,
 } from '@mbd/storage/download-queue';
 import type { QueueState, QueueItem } from '@mbd/storage/download-queue';
 
@@ -316,5 +316,38 @@ describe('folder check state', () => {
     const s = active({ folderCheck: true });
     expect(recoverStuckActive(s, T0 + 29_000).items[0].status).toBe('active');
     expect(recoverStuckActive(s, T0 + 31_000).items[0].status).toBe('queued');
+  });
+});
+
+describe('cancel one item', () => {
+  it('removes only that item', () => {
+    const s = enqueue(emptyQueue(), [{ url: 'https://x/a.jpg', filename: 'a.jpg' }, { url: 'https://x/b.jpg', filename: 'b.jpg' }], T0);
+    expect(cancel(s, s.items[0].id).items.map((i) => i.filename)).toEqual(['b.jpg']);
+  });
+});
+
+describe('stored queue', () => {
+  const stored = (value: unknown) =>
+    (chrome.storage.local.get as Mock).mockReset().mockResolvedValue(value === undefined ? {} : { [QUEUE_KEY]: value });
+
+  it('reads back what was saved', async () => {
+    const queue = enqueue(emptyQueue(), [{ url: 'https://x/a.jpg', filename: 'a.jpg' }], T0);
+    const set = (chrome.storage.local.set as Mock).mockReset().mockResolvedValue(undefined);
+    expect(await saveQueue({ ...queue, paused: true })).toBe(true);
+    stored(set.mock.calls[0][0][QUEUE_KEY]);
+    expect(await loadQueue()).toEqual({ items: queue.items, paused: true });
+  });
+
+  it('reports a write that failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    (chrome.storage.local.set as Mock).mockReset().mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+    expect(await saveQueue(emptyQueue())).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it.each([undefined, null, 'garbage', { items: 'nope' }])('starts empty when the stored value is %j', async (value) => {
+    stored(value);
+    expect(await loadQueue()).toEqual(emptyQueue());
   });
 });

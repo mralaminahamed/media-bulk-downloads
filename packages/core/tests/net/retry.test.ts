@@ -125,3 +125,50 @@ describe('retryingFetch', () => {
     });
   });
 });
+
+describe('retryingFetch: waiting', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const failThenOk = (retryAfter: string) => vi.fn()
+    .mockResolvedValueOnce(new Response('', { status: 503, headers: { 'Retry-After': retryAfter } }))
+    .mockResolvedValue(new Response('ok')) as unknown as typeof fetch;
+
+  it('honors a Retry-After given as a date', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-01-01T00:00:00Z') });
+    const sleep = vi.fn(async () => {});
+    await retryingFetch(failThenOk('Thu, 01 Jan 2026 00:00:02 GMT'), { sleep })('https://x/');
+    expect(sleep).toHaveBeenCalledWith(2000, undefined);
+  });
+
+  it('falls back to the normal delay when Retry-After is unreadable', async () => {
+    const sleep = vi.fn(async () => {});
+    await retryingFetch(failThenOk('soon'), { sleep, baseDelayMs: 100, random: () => 0.5 })('https://x/');
+    expect(sleep).toHaveBeenCalledWith(50, undefined);
+  });
+
+  it('really waits before the next attempt', async () => {
+    vi.useFakeTimers();
+    const raw = failThenOk('2');
+    const done = retryingFetch(raw)('https://x/');
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(raw).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await done).status).toBe(200);
+  });
+
+  it('stops waiting as soon as the caller cancels', async () => {
+    const ctl = new AbortController();
+    const raw = failThenOk('5');
+    const done = retryingFetch(raw, { signal: ctl.signal })('https://x/');
+    const failed = expect(done).rejects.toThrow('stop');
+    await vi.waitFor(() => expect(raw).toHaveBeenCalledTimes(1));
+    ctl.abort(new Error('stop'));
+    await failed;
+    expect(raw).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when already cancelled', async () => {
+    const raw = failThenOk('1');
+    await expect(retryingFetch(raw, { signal: AbortSignal.abort(new Error('stop')) })('https://x/')).rejects.toThrow('stop');
+    expect(raw).not.toHaveBeenCalled();
+  });
+});

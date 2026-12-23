@@ -89,6 +89,7 @@ test.describe('settings panel (draft + Save)', () => {
     await openSettings(page);
 
     await panel(page).getByRole('textbox', { name: /save to subfolder/i }).fill('Media/{domain}');
+    await panel(page).getByRole('button', { name: 'Prefixed', exact: true }).click();
     await panel(page).getByRole('textbox', { name: /file name prefix/i }).fill('pic_');
     await save(page).click();
 
@@ -114,13 +115,13 @@ test.describe('settings panel (draft + Save)', () => {
     expect(s.bubblePanelPlacement).toBe('center');
   });
 
-  test('naming mode (Prefixed → Original) persists through Save', async ({ context }) => {
+  test('naming mode (Original → Prefixed) persists through Save', async ({ context }) => {
     const page = await openBubblePage(context, '/media.html');
     await openPanel(page);
     await openSettings(page);
-    await panel(page).getByRole('button', { name: 'Original', exact: true }).click();
+    await panel(page).getByRole('button', { name: 'Prefixed', exact: true }).click();
     await save(page).click();
-    expect((await stored(context)).namingMode).toBe('original');
+    expect((await stored(context)).namingMode).toBe('prefixed');
   });
 
   test('number fields clamp to their bounds on blur', async ({ context }) => {

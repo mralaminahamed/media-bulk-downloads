@@ -29,7 +29,8 @@ vi.mock('@/extension/shared/active-tab/resolve-originals-active', () => ({
   requestResolveOriginals: vi.fn(async () => ({ 'poster.jpg': { url: 'https://video.twimg.com/hi.mp4' } })),
 }));
 
-vi.mock('@/extension/shared/active-tab/collect-active-tab', () => ({
+vi.mock('@/extension/shared/active-tab/collect-active-tab', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   collectFromActiveTab: vi.fn(),
   getPageType: vi.fn(async () => 'unknown'),
 }));
@@ -1566,5 +1567,51 @@ describe('smartPageDefaults (page-type-seeded filters)', () => {
     expect(getPageType).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Sort order')).toHaveValue('default');
     expect(screen.queryByRole('button', { name: 'Medium' })).not.toBeInTheDocument();
+  });
+});
+
+describe('collecting from several tabs', () => {
+  const tabs = [
+    { id: 1, url: 'https://one.test/', title: 'One' },
+    { id: 2, url: 'https://two.test/', title: 'Two' },
+    { id: 3, url: 'chrome://settings/', title: 'Settings' },
+  ];
+  const scope = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Collection scope' });
+  const scanned = () => (chrome.tabs.sendMessage as Mock).mock.calls.filter((c) => c[1] === 'GET_IMAGES').map((c) => c[0]);
+
+  beforeEach(async () => {
+    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) => cb({}));
+    (chrome.runtime.sendMessage as Mock).mockReset();
+    (chrome.tabs.query as Mock).mockResolvedValue(tabs);
+    (chrome.tabs.sendMessage as Mock).mockReset().mockImplementation((id, _m, cb) =>
+      cb?.([image({ src: `https://cdn.test/${id}.jpg`, width: 800, height: 800 })]));
+    render(<App collect={async () => [image({ src: 'https://one.test/a.jpg', width: 800, height: 800 })]} />);
+    await screen.findByText('item on this page');
+  });
+  afterEach(() => {
+    (chrome.tabs.query as Mock).mockResolvedValue([]);
+    (chrome.tabs.sendMessage as Mock).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('scans every open web page with "All tabs"', async () => {
+    await userEvent.selectOptions(scope(), 'all-tabs');
+    expect(await screen.findByText('items across tabs')).toBeInTheDocument();
+    expect(scanned()).toEqual([1, 2]);
+  });
+
+  it('scans only the tabs picked in the dialog', async () => {
+    await userEvent.selectOptions(scope(), 'selected');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Scan tab: Two' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Scan selected (1)' }));
+    expect(await screen.findByText('item across tabs')).toBeInTheDocument();
+    expect(scanned()).toEqual([2]);
+    expect(screen.getByRole('button', { name: 'Change selected tabs' })).toBeInTheDocument();
+  });
+
+  it('keeps the current tab when the dialog is closed', async () => {
+    await userEvent.selectOptions(scope(), 'selected');
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    expect(scope().value).toBe('active');
+    expect(scanned()).toEqual([]);
   });
 });
