@@ -608,8 +608,13 @@ export type ChromeMessage =
   | CaptureRunMessage
   | CaptureProgressMessage;
 
+/** What the user can do when the page's content script can't be reached. */
+export type PageFix = 'allow' | 'reload';
+
 export interface AppState {
   status: string;
+  /** Set with `status` when the last scan failed for a reason the user can fix. */
+  pageFix?: PageFix;
   images: ImageInfo[];
   filteredImages: ImageInfo[];
   isLoading: boolean;
@@ -908,6 +913,7 @@ export interface EmptyStateProps {
 
 export interface ErrorStateProps {
   message: string;
+  fix?: PageFix;
   onRetry: () => void;
 }
 

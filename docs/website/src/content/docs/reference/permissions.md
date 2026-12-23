@@ -23,6 +23,7 @@ These are requested at install because core features depend on them.
 | `storage` | Keep your settings and history on your device. |
 | `tabs` | Read the active tab's URL and title, to label downloads and open a source page. |
 | `contextMenus` | Add the right-click actions (download all, download this image, and so on). |
+| `alarms` | Wake the extension to retry a failed download after the browser has put it to sleep. |
 | `offscreen` | Assemble captured HLS and DASH streams into one file in a background document, and rescan the folder you chose for [duplicate checking](/media-bulk-downloads/guides/folder-check/). |
 | `<all_urls>` (host access) | Read media on whatever page you run it on. Collection stays on-device; it never phones home. |
 

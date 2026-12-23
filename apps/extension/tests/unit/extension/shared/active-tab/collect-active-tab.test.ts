@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import { collectFromActiveTab, getPageType } from '@/extension/shared/active-tab/collect-active-tab';
+import { collectFromActiveTab, getPageType, reloadActiveTab } from '@/extension/shared/active-tab/collect-active-tab';
 import { ImageInfo } from '@mbd/core/types';
 
 describe('collectFromActiveTab', () => {
@@ -49,6 +49,56 @@ describe('collectFromActiveTab', () => {
     });
 
     await expect(collectFromActiveTab()).rejects.toThrow('unknown error');
+  });
+});
+
+describe('collectFromActiveTab when the page cannot be reached', () => {
+  const unreachable = (url: string, allowed: boolean) => {
+    (chrome.tabs.query as Mock).mockResolvedValue([{ id: 7, url }]);
+    (chrome.permissions.contains as Mock).mockResolvedValueOnce(allowed);
+    (chrome.tabs.sendMessage as Mock).mockImplementation((_id, _msg, cb) => {
+      (chrome.runtime as { lastError?: unknown }).lastError = { message: 'Receiving end does not exist' };
+      cb(undefined);
+    });
+    return collectFromActiveTab();
+  };
+
+  beforeEach(() => (chrome.permissions.contains as Mock).mockReset().mockResolvedValue(false));
+
+  it('asks for access when the site is not allowed', async () => {
+    await expect(unreachable('http://localhost:8080/a', false)).rejects.toMatchObject({ fix: 'allow' });
+    expect(chrome.permissions.contains).toHaveBeenCalledWith({ origins: ['http://localhost/*'] });
+  });
+
+  it('asks for a reload when the site is allowed', async () => {
+    await expect(unreachable('https://example.com/a', true)).rejects.toMatchObject({ fix: 'reload' });
+  });
+
+  it.each(['chrome://extensions', 'https://addons.mozilla.org/x', 'file:///a.html'])('offers no fix on %s', async (url) => {
+    const error = await unreachable(url, true).catch((e) => e);
+    expect(error.fix).toBeUndefined();
+    expect(error.message).toMatch(/doesn't let extensions read/);
+  });
+});
+
+describe('reloadActiveTab', () => {
+  it('resolves once the tab has loaded again', async () => {
+    const removeListener = vi.fn();
+    Object.assign(chrome.tabs, { reload: vi.fn().mockResolvedValue(undefined) });
+    Object.assign(chrome.tabs.onUpdated, { removeListener });
+    (chrome.tabs.query as Mock).mockResolvedValue([{ id: 7 }]);
+    let done = false;
+    const p = reloadActiveTab().then(() => { done = true; });
+    await new Promise((r) => setTimeout(r, 0));
+    const listener = (chrome.tabs.onUpdated.addListener as Mock).mock.lastCall![0];
+    listener(8, { status: 'complete' });
+    listener(7, { status: 'loading' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(done).toBe(false);
+    listener(7, { status: 'complete' });
+    await p;
+    expect(chrome.tabs.reload).toHaveBeenCalledWith(7);
+    expect(removeListener).toHaveBeenCalledWith(listener);
   });
 });
 

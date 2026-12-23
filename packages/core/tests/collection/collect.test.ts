@@ -4,7 +4,7 @@ vi.mock('@mbd/core/resolvers/sniffers/hls-sniff', async () => {
   return { __esModule: true, ...actual, sniffedHlsManifests: vi.fn(actual.sniffedHlsManifests) };
 });
 
-import { collectMedia, backgroundImageUrls, getBase64ImageType } from '../../src/collection/collect';
+import { collectMedia, backgroundImageUrls, getBase64ImageSize, getBase64ImageType } from '../../src/collection/collect';
 import { ingestSniffedHls, resetSniffedHls, sniffedHlsManifests } from '@mbd/core/resolvers/sniffers/hls-sniff';
 import { ingestSniffedMangadexMedia, __resetMangadexSniffed } from '@mbd/core/resolvers/sites/mangadex';
 import { filterImagesBySettings } from '@mbd/core/collection/filters';
@@ -1138,5 +1138,36 @@ describe('getBase64ImageType', () => {
   it('falls back to the raw subtype for a type the table does not own, and unknown for a non-image URI', () => {
     expect(getBase64ImageType('data:image/fancynew;base64,AAAA')).toBe('fancynew');
     expect(getBase64ImageType('data:text/plain,hi')).toBe('unknown');
+  });
+});
+
+describe('collectMedia: Dailymotion, Kick and Twitch clips', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+  const VOD = '0f3b1c2d-1111-4222-8333-444455556666';
+
+  it.each([
+    ['a Dailymotion link', '<a href="https://www.dailymotion.com/video/x8abc12">v</a>', 'https://www.dailymotion.com/video/x8abc12'],
+    ['a Dailymotion player', '<iframe src="https://www.dailymotion.com/embed/video/x8abc12"></iframe>', 'https://www.dailymotion.com/video/x8abc12'],
+    ['a Kick clip link', '<a href="https://kick.com/someone/clips/clip_01ABCDEF">c</a>', 'https://kick.com/clips/clip_01ABCDEF'],
+    ['a Kick video link', `<a href="https://kick.com/someone/videos/${VOD}">v</a>`, `https://kick.com/video/${VOD}`],
+    ['a Twitch clip player', '<iframe src="https://clips.twitch.tv/embed?clip=FunnySlugName"></iframe>', 'https://clips.twitch.tv/FunnySlugName'],
+  ])('lists %s once, as a video to fetch on request', (_name, html, src) => {
+    setBody(html + html);
+    const videos = collectMedia().filter((m) => m.kind === 'video');
+    expect(videos).toHaveLength(1);
+    expect(videos[0]).toMatchObject({ src, unresolvedVideo: true });
+  });
+});
+
+describe('getBase64ImageSize', () => {
+  it.each([
+    ['data:image/png;base64,AQID', 3],
+    ['data:image/png;base64,AQI=', 2],
+    ['data:image/png;base64,AQ==', 1],
+    ['data:image/png;base64,', 0],
+    ['data:image/svg+xml,%3Csvg%3E', 0],
+    ['data:image/png;base64', 0],
+  ])('%s is %i bytes', (src, bytes) => {
+    expect(getBase64ImageSize(src)).toBe(bytes);
   });
 });

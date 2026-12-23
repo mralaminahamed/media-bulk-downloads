@@ -279,6 +279,20 @@ describe('background toolbar click', () => {
     expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(12, 'TOGGLE_BUBBLE', expect.any(Function));
   });
 
+  it('opens the popup when the tab has no bubble to toggle', async () => {
+    const action = chrome.action as unknown as { setPopup: Mock; openPopup?: Mock };
+    action.openPopup = vi.fn().mockResolvedValue(undefined);
+    (chrome.tabs.sendMessage as Mock).mockImplementationOnce((_id, _msg, cb) => {
+      (chrome.runtime as { lastError?: unknown }).lastError = { message: 'Receiving end does not exist.' };
+      cb();
+      (chrome.runtime as { lastError?: unknown }).lastError = undefined;
+    });
+    onClicked({ id: 12 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(action.setPopup).toHaveBeenCalledWith({ tabId: 12, popup: 'popup.html' });
+    expect(action.openPopup).toHaveBeenCalled();
+  });
+
   it('does nothing for a tab without an id', () => {
     onClicked({});
     expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();

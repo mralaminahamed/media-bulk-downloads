@@ -1,4 +1,5 @@
 import { STREAM_MAX_BYTES } from '@mbd/core/download/stream/capture-constants';
+import { FETCH_TIMEOUT_MS } from '@mbd/core/net/retry';
 
 /**
  * Reading a capture fetch's body incrementally with a hard byte ceiling, so a
@@ -17,13 +18,39 @@ export class StreamTooLargeError extends Error {
   }
 }
 
+/** Thrown when a response body stops sending data. */
+export class StreamStalledError extends Error {
+  constructor() {
+    super('The server stopped sending data.');
+    this.name = 'StreamStalledError';
+  }
+}
+
+/** One `reader.read()`, rejecting when no data arrives for `idleMs`. */
+async function readOrStall(reader: ReadableStreamDefaultReader<Uint8Array>, idleMs: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StreamStalledError()), idleMs);
+  });
+  try {
+    return await Promise.race([reader.read(), stalled]);
+  } catch (e) {
+    void reader.cancel().catch(() => {});
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Read a Response body to bytes, aborting once it exceeds `max`. Streams via
  * `body.getReader()` when available so an oversized/endless response is stopped
  * mid-flight; falls back to `arrayBuffer()` (still size-checked) when the body is
  * not a readable stream (a mocked fetch, or an engine without streaming bodies).
+ * A body that sends nothing for `idleMs` rejects, because the fetch timeout stops
+ * once the headers arrive.
  */
-export async function readBounded(res: Response, max = STREAM_MAX_BYTES): Promise<Uint8Array> {
+export async function readBounded(res: Response, max = STREAM_MAX_BYTES, idleMs = FETCH_TIMEOUT_MS): Promise<Uint8Array> {
   const body = res.body as ReadableStream<Uint8Array> | null;
   if (!body || typeof body.getReader !== 'function') {
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -35,7 +62,7 @@ export async function readBounded(res: Response, max = STREAM_MAX_BYTES): Promis
   let total = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await readOrStall(reader, idleMs);
       if (done) break;
       if (!value) continue;
       total += value.length;

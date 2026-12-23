@@ -10,6 +10,7 @@ vi.mock('@/extension/background/download/folder-check', () => ({ checkFolder }))
 import {
   initQueueDispatcher, enqueueDownloads, handleDownloadChanged, getQueueSnapshot, reconcileQueue,
   cancelQueue, retryQueueItem, pauseQueue, resumeQueue, forgetFolderMatches, pollProgressForTest, __setProgressTimerForTest,
+  pump, RETRY_ALARM,
 } from '@/extension/background/download/download-queue';
 import { QUEUE_KEY, saveQueue, loadQueue, MAX_ATTEMPTS } from '@mbd/storage/download-queue';
 
@@ -460,6 +461,22 @@ describe('retry re-pump when the backoff exceeds the fixed nudge (stuck-queue fi
       expect(snap.items[0].attempts).toBe(2);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('also sets an alarm, so a retry survives the worker being suspended', async () => {
+    const create = vi.fn().mockResolvedValue(undefined);
+    (chrome as unknown as { alarms?: unknown }).alarms = { create };
+    vi.useFakeTimers();
+    try {
+      await saveQueue({ paused: false, items: [
+        { id: 'x', url: 'u', filename: 'f', status: 'queued', attempts: 1, readyAt: Date.now() + 2000, addedAt: 0 },
+      ] });
+      await pump();
+      expect(create).toHaveBeenCalledWith(RETRY_ALARM, { when: Date.now() + 30_000 });
+    } finally {
+      vi.useRealTimers();
+      delete (chrome as unknown as { alarms?: unknown }).alarms;
     }
   });
 

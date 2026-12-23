@@ -98,11 +98,11 @@ Drawn from what competitors ship and we don't:
   other targets still on the [BENCHMARK](https://mralaminahamed.github.io/media-bulk-downloads/benchmark/overview/) radar (Pixiv, ArtStation, Flickr, and
   Sankaku have since shipped).
 - **E-commerce product-image grouping** (a Fatkun niche).
-- **Optional metadata JSON sidecar** on download, gallery-dl parity for archivists.
-- **Video variant/quality picker + audio-only (MP3) extraction**, VDH/CocoCut parity for the video
-  side.
-- **"Copy as yt-dlp / ffmpeg command"** for streams we *refuse* (DRM/live): turns a hard "no" into a
-  power-user handoff, the one genuinely clever idea in the otherwise-stale Stream Detector.
+- **Translations.** Imageye and Bulk Image Downloader each list 54 languages; we ship English only.
+- **Exact width/height filters.** We offer small/medium/large; both of those tools filter by pixels.
+
+Shipped since this list was first written: the metadata JSON sidecar, the stream quality picker,
+audio-only (MP3) capture, and copying a yt-dlp / ffmpeg command for refused streams.
 
 ## One-line positioning
 

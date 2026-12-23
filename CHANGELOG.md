@@ -14,6 +14,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   automatically; in Firefox you rescan by choosing the folder again. Off until you
   choose a folder, and your files never leave your device. No new permissions.
 
+### Fixed
+- **"Can't read this page" now tells you how to fix it.** When the extension isn't
+  allowed to read websites, the message has an "Allow access" button. When the tab
+  was open before the extension was installed, it has a "Reload this tab" button.
+- **Clicking the toolbar icon always does something.** In a tab where the on-page
+  bubble isn't running, the click opens the popup instead of doing nothing.
+- **Failed downloads retry on time when the browser is idle.** Retries could wait
+  until you next used the extension. This uses the new `alarms` permission, which
+  shows no warning. (#560)
+- **Stream capture no longer hangs when a server stops sending data.** It fails with
+  an error after 30 seconds without data. (#561)
+
 ## [1.4.0] - 2026-09-13
 
 ### Added

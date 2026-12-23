@@ -98,7 +98,7 @@ test.describe('filters, search, and empty state', () => {
     await expectItemCount(page, total);
   });
 
-  test('the size-bucket control narrows to the dimensionless items', async ({ context }) => {
+  test('the size-bucket control drops items known to be another size', async ({ context }) => {
     const page = await openBubblePage(context, '/mixed.html');
     await openPanel(page);
     const all = await itemCount(page);
@@ -106,7 +106,7 @@ test.describe('filters, search, and empty state', () => {
 
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('group', { name: 'Image size' }).getByRole('button', { name: 'Large' }).click();
-    await expectItemCount(page, 2);
+    await expectItemCount(page, 3);
 
     await expect(page.getByRole('button', { name: 'Remove Size filter' })).toBeVisible();
     await page.getByRole('button', { name: 'Remove Size filter' }).click();

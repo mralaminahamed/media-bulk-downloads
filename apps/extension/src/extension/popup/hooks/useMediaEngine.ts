@@ -5,7 +5,7 @@ import { mergeScannedMedia } from '@mbd/core/collection/merge';
 import { loadStoredSettings } from '@mbd/storage/settings';
 import { requestResolveOriginals } from '@/extension/shared/active-tab/resolve-originals-active';
 import { requestMediaMeta } from '@/extension/shared/active-tab/probe-media-meta';
-import { getPageType } from '@/extension/shared/active-tab/collect-active-tab';
+import { PageAccessError, getPageType } from '@/extension/shared/active-tab/collect-active-tab';
 import { applyResolved } from '@/extension/popup/apply-resolved';
 import { SrcKeySet } from '@mbd/core/collection/canonical';
 import { pageDefaults } from '@mbd/core/collection/pageType';
@@ -221,7 +221,7 @@ export function useMediaEngine({
     enrichOriginalsGenRef.current++;
     resolveGenRef.current++;
     filtersRef.current = DEFAULT_FILTERS;
-    setState((prev) => ({ ...prev, isLoading: true, status: '' }));
+    setState((prev) => ({ ...prev, isLoading: true, status: '', pageFix: undefined }));
 
     try {
       const imageList = await collect();
@@ -249,6 +249,7 @@ export function useMediaEngine({
       setState((prev) => ({
         ...prev,
         status: `Can't read this page: ${message}`,
+        pageFix: error instanceof PageAccessError ? error.fix : undefined,
         isLoading: false,
       }));
     }

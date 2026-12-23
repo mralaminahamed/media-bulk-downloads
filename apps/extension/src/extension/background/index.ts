@@ -3,7 +3,7 @@ import { withDefaults } from '@mbd/storage/settings';
 import { EXCLUDED_KEY } from '@mbd/storage/excluded';
 import { markSaveAsPromptSeen } from '@mbd/storage/save-as-hint';
 import { persistStorage, syncStores } from '@mbd/storage/sync';
-import { initQueueDispatcher, reconcileQueue } from '@/extension/background/download/download-queue';
+import { RETRY_ALARM, initQueueDispatcher, pump, reconcileQueue } from '@/extension/background/download/download-queue';
 import {
   currentSettings, excludedReady, settingsReady,
   loadSettings, reloadExcluded, resolveSettingsGate, setCurrentSettings, setApplySettingsHook,
@@ -44,6 +44,9 @@ chrome.runtime.onStartup?.addListener(() => {
   void reconcileQueue();
 });
 void settingsReady.then(() => reconcileQueue()).catch(() => {});
+chrome.alarms?.onAlarm.addListener((alarm) => {
+  if (alarm.name === RETRY_ALARM) void settingsReady.then(() => pump());
+});
 
 // Seed the failed-download alert badge from the persisted queue on wake, so a
 // failure that happened while the SW was asleep is shown without waiting for the
@@ -85,10 +88,21 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
   });
 });
 
+/** No bubble in this tab (opened before install, or no site access): show the popup,
+ *  which says how to fix it. Where openPopup is refused, the next click opens it. */
+async function openPopupInstead(tabId: number): Promise<void> {
+  try {
+    await chrome.action.setPopup({ tabId, popup: 'popup.html' });
+    await chrome.action.openPopup();
+  } catch { /* the popup is set, so the next click opens it */ }
+}
+
 chrome.action.onClicked.addListener((tab) => {
-  if (tab.id) {
-    chrome.tabs.sendMessage(tab.id, 'TOGGLE_BUBBLE', () => void chrome.runtime.lastError);
-  }
+  const tabId = tab.id;
+  if (!tabId) return;
+  chrome.tabs.sendMessage(tabId, 'TOGGLE_BUBBLE', () => {
+    if (chrome.runtime.lastError) void openPopupInstead(tabId);
+  });
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
@@ -127,7 +141,8 @@ export { DEFAULT_SETTINGS } from '@mbd/storage/settings';
 export { sanitizePathSegment } from '@mbd/core/collection/paths';
 export { buildDownloadFilename, extensionForType, originalNameFromUrl } from '@mbd/core/collection/download-name';
 export { loadSettings } from '@/extension/background/state';
-export { isInjectableUrl, updateTabBadge } from '@/extension/background/badge';
+export { isInjectableUrl } from '@/extension/shared/injectable-url';
+export { updateTabBadge } from '@/extension/background/badge';
 export { downloadStatusMessage, notifyBatchDone } from '@/extension/background/download/downloads';
 export { enqueueMedia, buildEnqueueEntries } from '@/extension/background/download/enqueue-media';
 export { resolveOriginalsBatch, storeSniffedMedia } from '@/extension/background/sniffer-store';

@@ -4,12 +4,15 @@ import type { RefObject } from 'react';
 import { ImageInfo, SettingsData } from '@mbd/core/types';
 import { ExcludedMatchers } from '@mbd/core/collection/filters';
 import { DEFAULT_SETTINGS } from '@mbd/storage/settings';
+import { requestMediaMeta } from '@/extension/shared/active-tab/probe-media-meta';
 import { useMediaEngine } from '@/extension/popup/hooks/useMediaEngine';
 
 vi.mock('@/extension/shared/active-tab/resolve-originals-active', () => ({
   requestResolveOriginals: vi.fn(async () => ({})),
 }));
-vi.mock('@/extension/shared/active-tab/collect-active-tab', () => ({
+vi.mock('@/extension/shared/active-tab/probe-media-meta', () => ({ requestMediaMeta: vi.fn(async () => ({})) }));
+vi.mock('@/extension/shared/active-tab/collect-active-tab', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getPageType: vi.fn(async () => 'other'),
 }));
 
@@ -154,5 +157,50 @@ describe('useMediaEngine — fetchImages self-supersession', () => {
     const srcs = view.result.current.state.images.map((i) => i.src);
     expect(srcs).toContain('https://x/fresh.jpg');
     expect(srcs).not.toContain('https://x/stale.jpg');
+  });
+});
+
+describe('useMediaEngine: checking sizes', () => {
+  const never = new Promise<ImageInfo[]>(() => {});
+  const ready = async (images: ImageInfo[]) => {
+    const { view } = harness({ minimumImageSize: 0 }, images, never);
+    await act(async () => { await Promise.resolve(); });
+    return view.result;
+  };
+  const unsized = (src: string, extra: Partial<ImageInfo> = {}) => img(src, { fileSize: 0, ...extra });
+
+  it('fills sizes and unknown types, and never replaces a known type', async () => {
+    vi.mocked(requestMediaMeta).mockResolvedValue({
+      'https://x/a': { ok: true, bytes: 500, type: 'png' },
+      'https://x/b.jpg': { ok: true, bytes: 700, type: 'webp' },
+      'https://x/c.jpg': { ok: false },
+    } as never);
+    const engine = await ready([unsized('https://x/a', { type: 'unknown' }), unsized('https://x/b.jpg'), unsized('https://x/c.jpg'), img('https://x/known.jpg')]);
+    await act(() => engine.current.handleProbeSizes());
+
+    expect(requestMediaMeta).toHaveBeenCalledWith(['https://x/a', 'https://x/b.jpg', 'https://x/c.jpg']);
+    const bySrc = Object.fromEntries(engine.current.state.images.map((i) => [i.src, [i.fileSize, i.type]]));
+    expect(bySrc).toEqual({
+      'https://x/a': [500, 'png'], 'https://x/b.jpg': [700, 'jpeg'], 'https://x/c.jpg': [0, 'jpeg'], 'https://x/known.jpg': [100, 'jpeg'],
+    });
+    expect(engine.current.state.status).toBe('Checked 3 sizes — 1 still unknown.');
+    expect(engine.current.probingSizes).toBe(false);
+  });
+
+  it('asks nothing when every size is known', async () => {
+    const engine = await ready([img('https://x/a.jpg'), unsized('data:image/png;base64,AQ==')]);
+    await act(() => engine.current.handleProbeSizes());
+    expect(requestMediaMeta).not.toHaveBeenCalled();
+  });
+
+  it('drops an answer that arrives after a rescan', async () => {
+    const answer = deferred<never>();
+    vi.mocked(requestMediaMeta).mockReturnValue(answer.promise);
+    const engine = await ready([unsized('https://x/a.jpg')]);
+    let probing!: Promise<void>;
+    act(() => { probing = engine.current.handleProbeSizes(); });
+    await act(() => engine.current.fetchImages());
+    await act(async () => { answer.resolve({ 'https://x/a.jpg': { ok: true, bytes: 9 } } as never); await probing; });
+    expect(engine.current.state.images[0].fileSize).toBe(0);
   });
 });

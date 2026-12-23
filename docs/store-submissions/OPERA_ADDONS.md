@@ -30,7 +30,7 @@ the listing copy is intentionally identical so every store matches.
 
 - [ ] **Opera account** created and the developer agreement accepted at [addons.opera.com/developer](https://addons.opera.com/developer/).
 - [ ] `wxt.config.ts` name/description correct; version comes from `apps/extension/package.json`. `yarn zip` emits the Chromium package `apps/extension/.output/media-bulk-downloads-<version>-chrome.zip`.
-- [ ] Permissions match what ships: `downloads`, `downloads.open`, `storage`, `tabs`, `contextMenus`, `offscreen`, host `<all_urls>`; optional `notifications` and
+- [ ] Permissions match what ships: `downloads`, `downloads.open`, `storage`, `tabs`, `contextMenus`, `alarms`, `offscreen`, host `<all_urls>`; optional `notifications` and
   `declarativeNetRequestWithHostAccess` (both requested at runtime).
 - [ ] Icons 16/32/48/64/128 present (`apps/extension/src/public/icon/`). ✅ already in the build; Opera uses the manifest icons.
 - [ ] Privacy policy hosted at a public URL (see §6): `https://github.com/mralaminahamed/media-bulk-downloads/blob/main/PRIVACY.md`.
@@ -178,6 +178,14 @@ Adds right-click menu items — "Download all media on this page", and, on an
 image/video/audio element, "Download this media", "Download image (original
 quality)", and "Add image to Favourites" — so the user can act without opening
 the popup. The items only trigger the same local download the popup performs.
+```
+
+**alarms**
+
+```
+Wakes the background service worker so a failed download is retried on time.
+The browser suspends the worker after about 30 seconds idle, which discards an
+ordinary timer. The alarm only resumes the user's own pending downloads.
 ```
 
 **offscreen**
@@ -365,7 +373,7 @@ CONDITIONAL / NON-OBVIOUS FEATURES
 - Download history: re-download, open file, or reveal in folder.
 
 PERMISSIONS
-downloads / downloads.open: save and reopen files. storage: local settings + history on the device. tabs: label a download with its source page and open that page on request. contextMenus: right-click download / favourite actions. offscreen: assemble HLS/DASH streams (fetch + join segments) on-device. Host <all_urls>: read media on whatever page the user runs it on; activates only when the user opens the popup or the on-page panel. Content scripts (manifest keys, not permissions): a page collector + six MAIN-world sniffers — one HLS/DASH manifest sniffer on <all_urls>, five scoped to Instagram/X/Facebook/Pinterest/MangaDex — read only URLs/JSON the page already loaded, send nothing off-device. notifications (optional, runtime): desktop toast when a batch finishes. declarativeNetRequestWithHostAccess (optional, runtime): retry a hotlink-blocked download (HTTP 403) with a temporary single-URL rule setting Referer/Origin to the item's source page — user-initiated downloads only, removed right after.
+downloads / downloads.open: save and reopen files. storage: local settings + history on the device. tabs: label a download with its source page and open that page on request. contextMenus: right-click download / favourite actions. alarms: wake the worker to retry failed downloads. offscreen: assemble HLS/DASH streams (fetch + join segments) on-device. Host <all_urls>: read media on whatever page the user runs it on; activates only when the user opens the popup or the on-page panel. Content scripts (manifest keys, not permissions): a page collector + six MAIN-world sniffers — one HLS/DASH manifest sniffer on <all_urls>, five scoped to Instagram/X/Facebook/Pinterest/MangaDex — read only URLs/JSON the page already loaded, send nothing off-device. notifications (optional, runtime): desktop toast when a batch finishes. declarativeNetRequestWithHostAccess (optional, runtime): retry a hotlink-blocked download (HTTP 403) with a temporary single-URL rule setting Referer/Origin to the item's source page — user-initiated downloads only, removed right after.
 
 PRIVACY
 No data is collected or transmitted; no remote code is executed. Settings and history never leave the device.

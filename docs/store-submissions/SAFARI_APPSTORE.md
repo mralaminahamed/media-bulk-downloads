@@ -54,7 +54,7 @@ The Safari build requests a **reduced** permission set. `wxt.config.ts` drops
 `declarativeNetRequestWithHostAccess` for Safari; the `@mbd/platform` seam supplies
 the fallbacks. What actually ships (verify against
 `apps/extension/.output/safari-mv3/manifest.json`): `storage`, `tabs`,
-`contextMenus`, and host `<all_urls>`.
+`contextMenus`, `alarms`, and host `<all_urls>`.
 
 **storage**: keeps the user's own preferences and local library (download history,
 favourites, excluded sources) on the device via the extension storage API. No
@@ -67,6 +67,10 @@ browsing history is collected or sent.
 **contextMenus**: adds right-click actions ("Download all media on this page";
 on a media element, "Download this media", "Download image (original quality)",
 "Add image to Favourites") so the user can act without opening the popup.
+
+**alarms**: wakes the background script so a failed download is retried on time
+after the browser has suspended it. It only resumes the user's own pending
+downloads.
 
 **Host access (`<all_urls>`)**: the extension must read the media elements on
 whatever page the user runs it on, which can be any site; it activates only when
