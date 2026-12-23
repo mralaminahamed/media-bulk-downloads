@@ -105,3 +105,10 @@ describe('isSafeCaptureUrl — SSRF guard for stream capture', () => {
     expect(() => assertSafeCaptureUrl('https://cdn.example.com/seg.ts')).not.toThrow();
   });
 });
+
+it('blocks internal names written with a trailing dot', () => {
+  for (const host of ['localhost.', 'metadata.google.internal.', 'printer.local.', 'a.localhost..']) {
+    expect(isSafeCaptureUrl(`http://${host}/x`)).toBe(false);
+  }
+  expect(isSafeCaptureUrl('https://cdn.example.com./a.jpg')).toBe(true);
+});

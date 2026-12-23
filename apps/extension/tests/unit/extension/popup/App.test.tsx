@@ -11,8 +11,6 @@ import { excludedMatchers, EXCLUDED_KEY } from '@mbd/storage/excluded';
 import { SrcKeySet } from '@mbd/core/collection/canonical';
 import { HISTORY_KEY } from '@mbd/storage/history';
 import { FAVOURITES_KEY } from '@mbd/storage/favourites';
-import { buildZip } from '@mbd/core/download/zip';
-import { convertImage } from '@mbd/core/download/convert/convert';
 
 vi.mock('@/extension/shared/active-tab/deep-scan-active-tab', () => ({
   deepScanActiveTab: vi.fn(async (onProgress) => {
@@ -44,16 +42,6 @@ vi.mock('@mbd/storage/excluded', async () => {
   };
 });
 
-vi.mock('@mbd/core/download/zip', () => ({
-  buildZip: vi.fn(),
-  zipFileName: vi.fn(() => 'example.com-media-2026-07-07.zip'),
-}));
-
-vi.mock('@mbd/core/download/convert/convert', async () => ({
-  ...(await vi.importActual<typeof import('@mbd/core/download/convert/convert')>('@mbd/core/download/convert/convert')),
-  convertImage: vi.fn(),
-}));
-
 const image = (over: Partial<ImageInfo>): ImageInfo => ({
   src: 'test.jpg', alt: 'Test', width: 100, height: 100, type: 'jpeg', fileSize: 1024, isBase64: false, kind: 'image', ...over,
 });
@@ -68,8 +56,6 @@ describe('App Component', () => {
     (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) => cb({}));
     (chrome.storage.sync.set as Mock).mockClear();
     (chrome.runtime.sendMessage as Mock).mockReset();
-    (buildZip as Mock).mockReset();
-    (convertImage as Mock).mockReset();
     global.fetch = vi.fn().mockRejectedValue(new Error('no')) as unknown as typeof fetch;
   });
 
@@ -739,212 +725,56 @@ describe('App Component', () => {
     ).toHaveLength(2);
   });
 
-  it('converts raster images to PNG and passes svg/video through untouched', async () => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) =>
-      cb({ settings: { convertImagesTo: 'png' } }));
-    (convertImage as Mock).mockResolvedValue({ bytes: new Uint8Array([1, 2, 3]), ext: 'png', mime: 'image/png' });
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['x']) }) as unknown as typeof fetch;
-    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => { if (cb) cb({ status: 'success', message: 'ok' }); });
-
-    render(
-      <App
-        collect={async () => [
-          image({ src: 'https://cdn.example.com/photo.jpg', type: 'jpeg', kind: 'image' }),
-          image({ src: 'icon.svg', type: 'svg', kind: 'image' }),
-          image({ src: 'clip.mp4', type: 'mp4', kind: 'video' }),
-        ]}
-      />,
-    );
-    await screen.findByText('Filters');
-
-    fireEvent.click(await screen.findByRole('button', { name: /download 3/i }));
-
-    await waitFor(() => expect(convertImage).toHaveBeenCalled());
-    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'DOWNLOAD_BYTES', mime: 'image/png' }),
-    );
-    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'DOWNLOAD_IMAGES',
-        images: expect.arrayContaining([
-          expect.objectContaining({ src: 'icon.svg' }),
-          expect.objectContaining({ src: 'clip.mp4' }),
-        ]),
-      }),
-    );
-    expect(await screen.findByText('Converted 1 image to PNG.')).toBeInTheDocument();
-  });
-
-  it('converts to JPEG when the target format is jpeg', async () => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) =>
-      cb({ settings: { convertImagesTo: 'jpeg' } }));
-    (convertImage as Mock).mockResolvedValue({ bytes: new Uint8Array([9]), ext: 'jpg', mime: 'image/jpeg' });
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['x']) }) as unknown as typeof fetch;
-
-    render(<App collect={async () => [image({ src: 'https://cdn.example.com/shot.png', type: 'png', kind: 'image' })]} />);
-    await screen.findByText('Filters');
-
-    fireEvent.click(await screen.findByRole('button', { name: /download 1/i }));
-
-    await waitFor(() =>
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'DOWNLOAD_BYTES', mime: 'image/jpeg' }),
-      ),
-    );
-    expect(await screen.findByText('Converted 1 image to JPEG.')).toBeInTheDocument();
-  });
-
-  it('falls back to the original file when a per-item convert fails', async () => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) =>
-      cb({ settings: { convertImagesTo: 'png' } }));
-    (convertImage as Mock).mockResolvedValue(null);
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['x']) }) as unknown as typeof fetch;
-
-    render(<App collect={async () => [image({ src: 'https://cdn.example.com/broken.jpg', type: 'jpeg', kind: 'image' })]} />);
-    await screen.findByText('Filters');
-
-    fireEvent.click(await screen.findByRole('button', { name: /download 1/i }));
-
-    await waitFor(() =>
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'DOWNLOAD_IMAGES',
-          images: expect.arrayContaining([expect.objectContaining({ src: 'https://cdn.example.com/broken.jpg' })]),
-        }),
-      ),
-    );
-    expect(
-      (chrome.runtime.sendMessage as Mock).mock.calls.filter((c) => c[0]?.type === 'DOWNLOAD_BYTES'),
-    ).toHaveLength(0);
-    expect(await screen.findByText(/couldn't convert/i)).toBeInTheDocument();
-  });
-
-  it('skips a convert-on-download item whose src targets a blocked host (SSRF) — no fetch, no fallback download', async () => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) =>
-      cb({ settings: { convertImagesTo: 'png' } }));
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['x']) }) as unknown as typeof fetch;
-
-    render(
-      <App collect={async () => [image({ src: 'http://169.254.169.254/latest/meta-data/', type: 'jpeg', kind: 'image' })]} />,
-    );
-    await screen.findByText('Filters');
-
-    fireEvent.click(await screen.findByRole('button', { name: /download 1/i }));
-
-    await screen.findByText(/Converted 0 images? to PNG\./);
-    expect(convertImage).not.toHaveBeenCalled();
-    expect(global.fetch).not.toHaveBeenCalled();
-    expect(
-      (chrome.runtime.sendMessage as Mock).mock.calls.filter(
-        (c) => c[0]?.type === 'DOWNLOAD_IMAGES' || c[0]?.type === 'DOWNLOAD_BYTES',
-      ),
-    ).toHaveLength(0);
-  });
-
   const openMenuAndChoose = async (menuItem: RegExp): Promise<void> => {
     await userEvent.click(await screen.findByRole('button', { name: /more download options/i }));
     await userEvent.click(await screen.findByRole('menuitem', { name: menuItem }));
   };
 
-  it('zips everything and dispatches DOWNLOAD_ZIP when every fetch succeeds', async () => {
-    (buildZip as Mock).mockResolvedValue({ bytes: new Uint8Array([1, 2, 3]), ok: 2, failed: [], results: [] });
-    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => {
-      if (msg?.type === 'DOWNLOAD_ZIP' && cb) cb({ status: 'success', message: 'Saved ZIP archive.' });
-    });
+  const reply = (type: string, message: string, status = 'success') =>
+    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => { if (msg?.type === type) cb?.({ status, message }); });
+
+  it('has the background build the ZIP and shows its answer', async () => {
+    reply('DOWNLOAD_ZIP', 'Saved example.zip.');
     render(<App collect={async () => [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })]} />);
     await screen.findByText('Filters');
 
     await openMenuAndChoose(/as zip archive/i);
 
-    await waitFor(() =>
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'DOWNLOAD_ZIP', filename: 'example.com-media-2026-07-07.zip', b64: expect.any(String) }),
-        expect.any(Function),
-      ),
-    );
-    expect(buildZip).toHaveBeenCalledWith(
-      expect.arrayContaining([expect.objectContaining({ src: 'a.jpg' }), expect.objectContaining({ src: 'b.jpg' })]),
-      expect.anything(), expect.anything(), expect.anything(),
-    );
-    expect(await screen.findByText('Saved ZIP archive.')).toBeInTheDocument();
-  });
-
-  it('falls back to individual downloads when the ZIP fetched nothing (ok === 0)', async () => {
-    (buildZip as Mock).mockResolvedValue({
-      bytes: new Uint8Array(0), ok: 0,
-      failed: [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })], results: [],
-    });
-    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => {
-      if (msg?.type === 'DOWNLOAD_IMAGES' && cb) cb({ status: 'success', message: 'Downloaded 2 files.' });
-    });
-    render(<App collect={async () => [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })]} />);
-    await screen.findByText('Filters');
-
-    await openMenuAndChoose(/as zip archive/i);
-
-    await waitFor(() =>
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'DOWNLOAD_IMAGES' }),
-        expect.any(Function),
-      ),
-    );
-    expect(
-      (chrome.runtime.sendMessage as Mock).mock.calls.filter((c) => c[0]?.type === 'DOWNLOAD_ZIP'),
-    ).toHaveLength(0);
-  });
-
-  it('the ZIP fallback archives originals — convert-on does not convert the un-fetchable items', async () => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) =>
-      cb({ settings: { convertImagesTo: 'png' } }));
-    (buildZip as Mock).mockResolvedValue({
-      bytes: new Uint8Array(0), ok: 0,
-      failed: [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })], results: [],
-    });
-    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => {
-      if (msg?.type === 'DOWNLOAD_IMAGES' && cb) cb({ status: 'success', message: 'Downloaded 2 files.' });
-    });
-    render(<App collect={async () => [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })]} />);
-    await screen.findByText('Filters');
-
-    await openMenuAndChoose(/as zip archive/i);
-
-    await waitFor(() =>
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'DOWNLOAD_IMAGES' }),
-        expect.any(Function),
-      ),
-    );
-    expect(convertImage).not.toHaveBeenCalled();
-    expect(
-      (chrome.runtime.sendMessage as Mock).mock.calls.filter((c) => c[0]?.type === 'DOWNLOAD_BYTES'),
-    ).toHaveLength(0);
-  });
-
-  it('zips the fetched items and downloads the un-fetchable ones individually', async () => {
-    (buildZip as Mock).mockResolvedValue({
-      bytes: new Uint8Array([1, 2, 3]), ok: 1,
-      failed: [image({ src: 'b.jpg' })], results: [],
-    });
-    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => {
-      if (msg?.type === 'DOWNLOAD_ZIP' && cb) cb({ status: 'success', message: 'Saved 1 file to ZIP.' });
-    });
-    render(<App collect={async () => [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })]} />);
-    await screen.findByText('Filters');
-
-    await openMenuAndChoose(/as zip archive/i);
-
-    await waitFor(() =>
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'DOWNLOAD_IMAGES',
-          images: expect.arrayContaining([expect.objectContaining({ src: 'b.jpg' })]),
-        }),
-      ),
-    );
+    expect(await screen.findByText('Saved example.zip.')).toBeInTheDocument();
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'DOWNLOAD_ZIP' }), expect.any(Function),
+      expect.objectContaining({
+        type: 'DOWNLOAD_ZIP',
+        images: [expect.objectContaining({ src: 'a.jpg' }), expect.objectContaining({ src: 'b.jpg' })],
+      }),
+      expect.any(Function),
     );
-    expect(await screen.findByText(/couldn't be fetched/i)).toBeInTheDocument();
+  });
+
+  it('zips only the ticked set when a selection is active', async () => {
+    reply('DOWNLOAD_ZIP', 'Saved example.zip.');
+    render(<App collect={async () => [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })]} />);
+    await screen.findByText('Filters');
+
+    await userEvent.click(screen.getAllByRole('checkbox', { name: /select item/i })[0]);
+    await screen.findByRole('button', { name: /download selected 1/i });
+    await openMenuAndChoose(/as zip archive/i);
+
+    await screen.findByText('Saved example.zip.');
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'DOWNLOAD_ZIP', images: [expect.objectContaining({ src: 'a.jpg' })] }),
+      expect.any(Function),
+    );
+  });
+
+  it('says so when a favourite could not be stored, and unmarks it', async () => {
+    reply('ADD_FAVOURITE', 'Couldn’t add this favourite: not enough storage space for it.', 'error');
+    render(<App collect={async () => [image({ src: 'fav.jpg' })]} />);
+    await screen.findByText('Filters');
+
+    await userEvent.click(screen.getByRole('button', { name: /add favourite/i }));
+
+    expect(await screen.findByText(/couldn’t add this favourite/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /add favourite/i })).toBeInTheDocument();
   });
 
   it('copies the shown media links to the clipboard', async () => {
@@ -1000,28 +830,6 @@ describe('App Component', () => {
     expect(await screen.findByRole('button', { name: /download selected 2/i })).toBeInTheDocument();
   });
 
-  it('zips only the ticked set when a selection is active', async () => {
-    (buildZip as Mock).mockResolvedValue({ bytes: new Uint8Array([1]), ok: 1, failed: [], results: [] });
-    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => {
-      if (msg?.type === 'DOWNLOAD_ZIP' && cb) cb({ status: 'success', message: 'Saved ZIP archive.' });
-    });
-    render(<App collect={async () => [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })]} />);
-    await screen.findByText('Filters');
-
-    await userEvent.click(screen.getAllByRole('checkbox', { name: /select item/i })[0]);
-    await screen.findByRole('button', { name: /download selected 1/i });
-    await openMenuAndChoose(/as zip archive/i);
-
-    await waitFor(() => expect(buildZip).toHaveBeenCalled());
-    expect(buildZip).toHaveBeenCalledWith(
-      [expect.objectContaining({ src: 'a.jpg' })],
-      expect.anything(), expect.anything(), expect.anything(),
-    );
-    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'DOWNLOAD_ZIP' }), expect.any(Function),
-    );
-  });
-
   it('toggles a favourite on (ADD_FAVOURITE) and back off (REMOVE_FAVOURITE)', async () => {
     render(<App collect={async () => [image({ src: 'fav.jpg' })]} />);
     await screen.findByText('Filters');
@@ -1030,6 +838,7 @@ describe('App Component', () => {
     await waitFor(() =>
       expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'ADD_FAVOURITE', entry: expect.objectContaining({ src: 'fav.jpg', kind: 'image' }) }),
+        expect.any(Function),
       ),
     );
     const removeBtn = await screen.findByRole('button', { name: /remove favourite/i });
@@ -1226,76 +1035,6 @@ describe('App Component', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Download History' })).toBeNull());
   });
 
-  it('reports a plain send when conversion is on but nothing is convertible', async () => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) => cb({ settings: { convertImagesTo: 'png' } }));
-    (chrome.runtime.sendMessage as Mock).mockImplementation((_m, cb) => { if (cb) cb({ status: 'success', message: 'ok' }); });
-
-    render(
-      <App
-        collect={async () => [
-          image({ src: 'icon.svg', type: 'svg', kind: 'image' }),
-          image({ src: 'clip.mp4', type: 'mp4', kind: 'video' }),
-        ]}
-      />,
-    );
-    await screen.findByText('Filters');
-
-    fireEvent.click(await screen.findByRole('button', { name: /download 2/i }));
-
-    await waitFor(() =>
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'DOWNLOAD_IMAGES',
-          images: expect.arrayContaining([
-            expect.objectContaining({ src: 'icon.svg' }),
-            expect.objectContaining({ src: 'clip.mp4' }),
-          ]),
-        }),
-      ),
-    );
-    expect(await screen.findByText(/sent 2 files to downloads/i)).toBeInTheDocument();
-    expect(convertImage).not.toHaveBeenCalled();
-  });
-
-  it('drives the ZIP builder with a working fetch and a live progress relay', async () => {
-    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['x']) });
-    global.fetch = fetchSpy as unknown as typeof fetch;
-    (buildZip as Mock).mockImplementation(async (_imgs, _s, _url, opts) => {
-      await opts.fetch('https://c/a.jpg');
-      opts.onProgress(1, 2);
-      return { bytes: new Uint8Array([1]), ok: 1, failed: [], results: [] };
-    });
-    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => {
-      if (msg?.type === 'DOWNLOAD_ZIP' && cb) cb({ status: 'success', message: 'Saved ZIP archive.' });
-    });
-
-    render(<App collect={async () => [image({ src: 'https://c/a.jpg' }), image({ src: 'https://c/b.jpg' })]} />);
-    await screen.findByText('Filters');
-
-    await openMenuAndChoose(/as zip archive/i);
-
-    await waitFor(() => expect(buildZip).toHaveBeenCalled());
-    expect(fetchSpy).toHaveBeenCalledWith('https://c/a.jpg');
-    expect(await screen.findByText('Saved ZIP archive.')).toBeInTheDocument();
-  });
-
-  it('surfaces a ZIP save error returned by the background', async () => {
-    (buildZip as Mock).mockResolvedValue({ bytes: new Uint8Array([1]), ok: 2, failed: [], results: [] });
-    (chrome.runtime.sendMessage as Mock).mockImplementation((msg, cb) => {
-      if (msg?.type === 'DOWNLOAD_ZIP' && cb) {
-        (chrome.runtime as { lastError?: unknown }).lastError = { message: 'disk full' };
-        cb(undefined);
-        (chrome.runtime as { lastError?: unknown }).lastError = undefined;
-      }
-    });
-    render(<App collect={async () => [image({ src: 'a.jpg' }), image({ src: 'b.jpg' })]} />);
-    await screen.findByText('Filters');
-
-    await openMenuAndChoose(/as zip archive/i);
-
-    expect(await screen.findByText(/error: disk full/i)).toBeInTheDocument();
-  });
-
   it('drops a ticked item from the selection when a filter hides it', async () => {
     render(<App collect={async () => [image({ src: 'a.jpg', type: 'jpeg' }), image({ src: 'b.png', type: 'png' })]} />);
     await screen.findByText('Filters');
@@ -1489,24 +1228,6 @@ describe('App Component', () => {
     expect(await screen.findByText(/couldn't fetch/i)).toBeInTheDocument();
   });
 
-  it('downloads the original when the source fetch is not ok during conversion', async () => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) => cb({ settings: { convertImagesTo: 'png' } }));
-    global.fetch = vi.fn().mockResolvedValue({ ok: false }) as unknown as typeof fetch;
-
-    render(<App collect={async () => [image({ src: 'https://cdn.example.com/x.jpg', type: 'jpeg', kind: 'image' })]} />);
-    await screen.findByText('Filters');
-
-    fireEvent.click(await screen.findByRole('button', { name: /download 1/i }));
-
-    await waitFor(() =>
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'DOWNLOAD_IMAGES', images: expect.arrayContaining([expect.objectContaining({ src: 'https://cdn.example.com/x.jpg' })]) }),
-      ),
-    );
-    expect(convertImage).not.toHaveBeenCalled();
-    expect(await screen.findByText(/couldn't convert/i)).toBeInTheDocument();
-  });
-
   it('records a favourite with its poster thumbnail and the source page title', async () => {
     (chrome.tabs.query as Mock).mockResolvedValue([{ url: 'https://pg', title: 'My Page' }]);
     render(<App collect={async () => [image({ src: 'v.mp4', kind: 'video', poster: 'https://c/p.jpg' })]} />);
@@ -1520,6 +1241,7 @@ describe('App Component', () => {
           type: 'ADD_FAVOURITE',
           entry: expect.objectContaining({ src: 'v.mp4', thumbnailSrc: 'https://c/p.jpg', sourcePageTitle: 'My Page' }),
         }),
+        expect.any(Function),
       ),
     );
   });

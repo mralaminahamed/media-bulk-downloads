@@ -23,6 +23,8 @@ export const test = base.extend<{ context: BrowserContext; extensionId: string }
       args: [
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`,
+        // A public-looking host for the fixture server; the extension refuses to fetch localhost.
+        '--host-resolver-rules=MAP cdn.mbd-e2e.com 127.0.0.1',
       ],
     });
     await context.route(/^https:/, (route) =>

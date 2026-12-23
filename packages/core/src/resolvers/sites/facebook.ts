@@ -158,11 +158,16 @@ const onFacebook = (): boolean => {
   return h === 'facebook.com' || h.endsWith('.facebook.com');
 };
 
-function fbidFromContext(ctx: ResolveContext): string | null {
+function fbidFromLink(ctx: ResolveContext): string | null {
   const link = ctx.el?.closest?.('a[href*="fbid="], a[href*="/photo/"], a[href*="/photos/"], a[href*="/videos/"], a[href*="/watch/"], a[href*="/reel/"]');
-  const fromLink = fbidFromUrl(link?.getAttribute('href'));
+  return fbidFromUrl(link?.getAttribute('href'));
+}
+
+function fbidFromContext(ctx: ResolveContext): string | null {
+  const fromLink = fbidFromLink(ctx);
   if (fromLink) return fromLink;
-  return fbidFromUrl(ctx.pageUrl);
+  // On an opened photo, an image linking elsewhere (an avatar) is not that photo.
+  return ctx.el?.closest?.('a[href]') ? null : fbidFromUrl(ctx.pageUrl);
 }
 
 /** Candidates for one fbid, each with a mediaKey. A single media keeps the bare
@@ -186,6 +191,8 @@ export const facebookResolver: Resolver = {
     const key = `fb:${fbid}`;
     const entries = buildByFbid().get(fbid);
     if (entries && entries.length) return keyedFbidCandidates(entries, key);
+    // Identity taken from the page alone could belong to any image on it.
+    if (fbidFromLink(ctx) !== fbid) return [];
     return [{ url: u.href, kind: 'image', mediaKey: key }];
   },
 };

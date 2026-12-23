@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { FavouriteEntry, ImageInfo } from '@mbd/core/types';
+import { DownloadResponse, FavouriteEntry, ImageInfo } from '@mbd/core/types';
 import { SrcKeySet } from '@mbd/core/collection/canonical';
 import { favouriteSrcSet, FAVOURITES_KEY } from '@mbd/storage/favourites';
-import { sendRuntimeMessage } from '@/extension/popup/utils';
+import { askBackground, sendRuntimeMessage } from '@/extension/popup/utils';
 
 export interface UseFavouritesResult {
   favouriteSrcs: SrcKeySet;
@@ -20,6 +20,7 @@ export interface UseFavouritesResult {
  */
 export function useFavourites(
   currentSourcePage: () => Promise<{ url: string; title?: string }>,
+  onError: (message: string) => void,
 ): UseFavouritesResult {
   const [favouriteSrcs, setFavouriteSrcs] = useState<SrcKeySet>(new SrcKeySet());
 
@@ -50,8 +51,11 @@ export function useFavourites(
       ...(image.expiresAt !== undefined ? { expiresAt: image.expiresAt } : {}),
       ...(image.mediaKey ? { mediaKey: image.mediaKey } : {}),
     };
-    sendRuntimeMessage({ type: 'ADD_FAVOURITE', entry });
     setFavouriteSrcs((prev) => prev.withAdded(image.src));
+    const response = await askBackground<DownloadResponse>({ type: 'ADD_FAVOURITE', entry });
+    if (response?.status !== 'error') return;
+    setFavouriteSrcs((prev) => prev.withoutSrc(image.src));
+    onError(response.message);
   };
 
   return { favouriteSrcs, handleToggleFavourite };

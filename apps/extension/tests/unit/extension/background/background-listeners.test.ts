@@ -444,36 +444,3 @@ describe('background tab lifecycle listeners', () => {
     expect(chrome.action.setBadgeText).not.toHaveBeenCalled();
   });
 });
-
-describe('background DOWNLOAD_BYTES handler — converted-image history', () => {
-  const flush = () => new Promise((r) => setTimeout(r, 0));
-  beforeEach(() => {
-    setSettings({});
-    (chrome.downloads.download as Mock).mockReset().mockImplementation((_o, cb) => cb(55));
-    (chrome.storage.local.get as Mock).mockResolvedValue({ downloadHistory: [] });
-    (chrome.storage.local.set as Mock).mockReset().mockResolvedValue(undefined);
-  });
-
-  it('records the ORIGINAL src to history so a converted image gets the downloaded mark', async () => {
-    onMessage({
-      type: 'DOWNLOAD_BYTES', filename: 'image_1.png', b64: 'AQID', mime: 'image/png',
-      source: { src: 'https://c/orig.jpg', kind: 'image', type: 'jpeg', sourcePageUrl: 'https://p' },
-    }, {}, vi.fn());
-    await flush();
-    await flush();
-    const written = (chrome.storage.local.set as Mock).mock.calls
-      .map((c) => c[0]?.downloadHistory)
-      .filter(Array.isArray)
-      .flat();
-    expect(written).toEqual(expect.arrayContaining([
-      expect.objectContaining({ src: 'https://c/orig.jpg', downloadId: 55, filename: 'image_1.png' }),
-    ]));
-  });
-
-  it('does not record when no source is provided (a non-media byte payload)', async () => {
-    onMessage({ type: 'DOWNLOAD_BYTES', filename: 'x.png', b64: 'AQ==', mime: 'image/png' }, {}, vi.fn());
-    await flush();
-    await flush();
-    expect(chrome.storage.local.set).not.toHaveBeenCalled();
-  });
-});

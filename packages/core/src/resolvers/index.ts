@@ -75,6 +75,17 @@ function candidatesFor(u: URL): Resolver[] {
   return ordered;
 }
 
+/** Run one site's reader. Page data is untrusted, so a reader that throws on it
+ *  yields nothing instead of ending the whole scan. */
+export function attempt(read: () => MediaCandidate[]): MediaCandidate[] {
+  try {
+    return read();
+  } catch (e) {
+    console.warn('[mbd] a site reader failed on this page', e);
+    return [];
+  }
+}
+
 export function resolve(rawUrl: string, ctx: ResolveContext): MediaCandidate[] {
   let u: URL;
   try {
@@ -84,10 +95,8 @@ export function resolve(rawUrl: string, ctx: ResolveContext): MediaCandidate[] {
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return [];
   for (const r of candidatesFor(u)) {
-    if (r.match(u, ctx)) {
-      const out = r.resolve(u, ctx);
-      if (out.length) return out;
-    }
+    const out = attempt(() => (r.match(u, ctx) ? r.resolve(u, ctx) : []));
+    if (out.length) return out;
   }
   return [{ url: u.href, kind: 'image' }];
 }

@@ -1,5 +1,5 @@
 import { isConvertible, convertImage, isAnimatedImage, ConvertDeps } from '@mbd/core/download/convert/convert';
-import { extractMetadata } from '@mbd/core/download/convert/metadata';
+import { extractMetadata, uprightMetadata } from '@mbd/core/download/convert/metadata';
 import { ImageInfo } from '@mbd/core/types';
 
 const img = (o: Partial<ImageInfo>): ImageInfo =>
@@ -159,5 +159,42 @@ describe('isAnimatedImage', () => {
   it('is safe on a short/empty buffer', () => {
     expect(isAnimatedImage(new Uint8Array([]))).toBe(false);
     expect(isAnimatedImage(new Uint8Array([0x89, 0x50]))).toBe(false);
+  });
+});
+
+describe('uprightMetadata', () => {
+  const exif = (le: boolean): Uint8Array => {
+    const b = new Uint8Array(26);
+    const v = new DataView(b.buffer);
+    b.set(le ? [0x49, 0x49] : [0x4d, 0x4d]);
+    v.setUint16(2, 42, le);
+    v.setUint32(4, 8, le);
+    v.setUint16(8, 1, le);
+    v.setUint16(10, 0x0112, le);
+    v.setUint16(12, 3, le);
+    v.setUint32(14, 1, le);
+    v.setUint16(18, 6, le);
+    return b;
+  };
+
+  it('resets the EXIF orientation, since the canvas already turned the pixels', () => {
+    for (const le of [true, false]) {
+      const source = exif(le);
+      const out = uprightMetadata({ exif: source }).exif!;
+      expect(new DataView(out.buffer).getUint16(18, le)).toBe(1);
+      expect(new DataView(source.buffer).getUint16(18, le)).toBe(6);
+    }
+  });
+
+  it('resets the XMP orientation and leaves other bytes alone', () => {
+    const enc = new TextEncoder();
+    const run = (s: string) => new TextDecoder().decode(uprightMetadata({ xmp: enc.encode(s) }).xmp);
+    expect(run('<a tiff:Orientation="6" n="é"/>')).toBe('<a tiff:Orientation="1" n="é"/>');
+    expect(run('<tiff:Orientation>8</tiff:Orientation>')).toBe('<tiff:Orientation>1</tiff:Orientation>');
+  });
+
+  it('returns damaged EXIF unchanged', () => {
+    const bad = Uint8Array.from([0x49, 0x49, 42, 0, 255, 255, 255, 255]);
+    expect(uprightMetadata({ exif: bad }).exif).toEqual(bad);
   });
 });

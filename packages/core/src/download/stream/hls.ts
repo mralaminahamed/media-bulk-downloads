@@ -41,6 +41,7 @@ export type HlsErrorCode =
   | 'unsupported-key'
   | 'demuxed-unsupported'
   | 'audio-unavailable'
+  | 'multi-part'
   | 'empty'
   | 'too-large'
   | 'fetch-failed';
@@ -85,12 +86,20 @@ export interface HlsByteRange {
   offset: number;
 }
 
+/** An fMP4 init segment (`#EXT-X-MAP`), with the key in force at its tag. */
+export interface HlsInit {
+  uri: string;
+  byteRange?: HlsByteRange;
+  key?: HlsKey;
+}
+
 export interface HlsSegment {
   uri: string;
   duration: number;
   seq: number;
   key?: HlsKey;
   byteRange?: HlsByteRange;
+  init?: HlsInit;
 }
 
 export interface HlsMediaPlaylist {
@@ -264,6 +273,7 @@ export function parseMediaPlaylist(text: string, baseUrl: string): HlsMediaPlayl
   let lastByteEnd = 0;
   let initUri: string | undefined;
   let initByteRange: HlsByteRange | undefined;
+  let init: HlsInit | undefined;
   let isLive = true;
   let targetDuration = 0;
   let totalDuration = 0;
@@ -295,7 +305,8 @@ export function parseMediaPlaylist(text: string, baseUrl: string): HlsMediaPlayl
       } else if (line.startsWith('#EXT-X-MAP:')) {
         const a = parseAttributes(line.slice('#EXT-X-MAP:'.length));
         if (a.URI) initUri = new URL(a.URI, baseUrl).href;
-        if (a.BYTERANGE) initByteRange = parseByteRange(a.BYTERANGE, 0);
+        initByteRange = a.BYTERANGE ? parseByteRange(a.BYTERANGE, 0) : undefined;
+        if (a.URI && initUri) init = { uri: initUri, byteRange: initByteRange, key: currentKey };
       } else if (line.startsWith('#EXT-X-ENDLIST')) {
         isLive = false;
       }
@@ -307,6 +318,7 @@ export function parseMediaPlaylist(text: string, baseUrl: string): HlsMediaPlayl
       seq: seqSet ? seq : segments.length,
       key: currentKey,
       byteRange: pendingByteRange,
+      init,
     };
     segments.push(segment);
     totalDuration += pendingDuration || 0;
@@ -362,6 +374,10 @@ const MIME: Record<HlsCaptureResult['ext'], string> = {
   m4a: 'audio/mp4',
 };
 
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 function concat(chunks: Uint8Array[]): Uint8Array {
   const total = chunks.reduce((n, c) => n + c.length, 0);
   const out = new Uint8Array(total);
@@ -380,8 +396,7 @@ function concat(chunks: Uint8Array[]): Uint8Array {
 export function assertDownloadable(pl: HlsMediaPlaylist): void {
   if (pl.isLive) throw new HlsError('live', 'This is a live stream (no end) — there is no single file to save.');
   if (!pl.segments.length) throw new HlsError('empty', 'Playlist contained no media segments.');
-  for (const seg of pl.segments) {
-    const k = seg.key;
+  for (const k of pl.segments.flatMap((seg) => [seg.key, seg.init?.key])) {
     if (!k) continue;
     if (k.keyformat && DRM_KEYFORMATS.test(k.keyformat)) {
       throw new HlsError('drm', 'This stream is DRM-protected and cannot be captured.');
@@ -445,13 +460,34 @@ async function fetchTrack(
   let cursor = 0;
   const cancelled = { flag: false };
 
-  const fetchSegment = async (seg: HlsSegment): Promise<Uint8Array> => {
-    const raw = await fetchBytesOrFail(seg.uri, seg.byteRange);
-    if (!seg.key || seg.key.method !== 'AES-128' || !seg.key.uri) return raw;
-    const key = await getKey(seg.key.uri);
-    const iv = seg.key.iv ?? ivFromSequence(seg.seq);
-    return deps.decrypt(key, iv, raw);
+  const fetchPart = async (part: HlsInit, seq: number): Promise<Uint8Array> => {
+    const raw = await fetchBytesOrFail(part.uri, part.byteRange);
+    if (!part.key || part.key.method !== 'AES-128' || !part.key.uri) return raw;
+    const key = await getKey(part.key.uri);
+    return deps.decrypt(key, part.key.iv ?? ivFromSequence(seq), raw);
   };
+
+  // An MP4 has room for one init segment. Differing ones (ads cut into a video)
+  // would save a file that plays wrongly, so check them before the media.
+  let init: Uint8Array | undefined;
+  const seenInits = new Set<string>();
+  for (const seg of playlist.segments) {
+    if (!seg.init) continue;
+    const id = `${seg.init.uri} ${seg.init.byteRange?.offset} ${seg.init.byteRange?.length}`;
+    if (seenInits.has(id)) continue;
+    seenInits.add(id);
+    const bytes = await fetchPart(seg.init, seg.seq);
+    if (init && !sameBytes(init, bytes)) {
+      throw new HlsError('multi-part', 'This stream joins several separately encoded parts.');
+    }
+    init ??= bytes;
+  }
+  if (init) {
+    budget.used += init.length;
+    if (budget.max && budget.used > budget.max) {
+      throw new HlsError('too-large', 'Stream exceeds the maximum capture size.');
+    }
+  }
 
   const worker = async (): Promise<void> => {
     while (cursor < total) {
@@ -459,7 +495,7 @@ async function fetchTrack(
       const i = cursor++;
       let bytes: Uint8Array;
       try {
-        bytes = await fetchSegment(playlist.segments[i]);
+        bytes = await fetchPart(playlist.segments[i], playlist.segments[i].seq);
       } catch (e) {
         cancelled.flag = true;
         throw e;
@@ -477,13 +513,6 @@ async function fetchTrack(
   const limit = Math.max(1, deps.concurrency ?? 6);
   await Promise.all(Array.from({ length: Math.min(limit, total) }, worker));
 
-  const init = playlist.initUri ? await fetchBytesOrFail(playlist.initUri, playlist.initByteRange) : undefined;
-  if (init) {
-    budget.used += init.length;
-    if (budget.max && budget.used > budget.max) {
-      throw new HlsError('too-large', 'Stream exceeds the maximum capture size.');
-    }
-  }
   return { init, segments: parts };
 }
 

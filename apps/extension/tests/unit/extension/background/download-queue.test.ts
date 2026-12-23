@@ -10,7 +10,7 @@ vi.mock('@/extension/background/download/folder-check', () => ({ checkFolder }))
 import {
   initQueueDispatcher, enqueueDownloads, handleDownloadChanged, getQueueSnapshot, reconcileQueue,
   cancelQueue, retryQueueItem, pauseQueue, resumeQueue, forgetFolderMatches, pollProgressForTest, __setProgressTimerForTest,
-  pump, RETRY_ALARM,
+  pump, RETRY_ALARM, isQueueUnsaved,
 } from '@/extension/background/download/download-queue';
 import { QUEUE_KEY, saveQueue, loadQueue, MAX_ATTEMPTS } from '@mbd/storage/download-queue';
 
@@ -681,5 +681,33 @@ describe('queue dispatcher — folder check', () => {
     (chrome.downloads.search as unknown as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 9, url: 'a', state: 'complete' }]);
     await reconcileQueue();
     expect((await loadQueue()).items[0].status).toBe('queued');
+  });
+});
+
+describe('when browser storage is full', () => {
+  it('keeps downloading every item and saves again once there is room', async () => {
+    let full = true;
+    vi.mocked(chrome.storage.local.set).mockImplementation((async (o: Record<string, unknown>) => {
+      if (full) throw new Error('QUOTA_BYTES quota exceeded');
+      Object.assign(store, o);
+    }) as never);
+    vi.mocked(chrome.downloads.download).mockImplementation(((o: { url: string }, cb: (id: number) => void) => {
+      downloadOpts.push(o);
+      cb(nextId++);
+    }) as never);
+
+    await enqueueDownloads([{ url: 'u1', filename: 'f1' }, { url: 'u2', filename: 'f2' }, { url: 'u3', filename: 'f3' }]);
+    expect(isQueueUnsaved()).toBe(true);
+    await vi.waitFor(() => expect(downloadOpts.map((o) => o.url)).toEqual(['u1', 'u2']));
+    await flush();
+    await handleDownloadChanged({ id: 100, state: 'complete' });
+    await vi.waitFor(() => expect(downloadOpts.map((o) => o.url)).toEqual(['u1', 'u2', 'u3']));
+    await flush();
+
+    full = false;
+    await handleDownloadChanged({ id: 101, state: 'complete' });
+    await handleDownloadChanged({ id: 102, state: 'complete' });
+    expect(isQueueUnsaved()).toBe(false);
+    expect((await loadQueue()).items.map((i) => i.status)).toEqual(['done', 'done', 'done']);
   });
 });

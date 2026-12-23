@@ -32,6 +32,9 @@ Star any collected item to save it to a **Favourites** list. The list persists a
 - Every mutation runs in the background service worker and serializes through one write chain, so a concurrent add and remove can't clobber each other. The UI sends three messages: `ADD_FAVOURITE`,
   `REMOVE_FAVOURITE`, `CLEAR_FAVOURITES`.
 - Every open surface (popup and on-page bubble) reloads on `storage.onChanged`.
+- Capped at 500 entries and 1 MB. When the list is too big, very large entries (inline
+  images) go before any others, then the oldest. If a new favourite can't be stored, the
+  popup says so and the star switches back off.
 - Favourites are independent of [Download History](/media-bulk-downloads/guides/history/). An item can be in both.
 
 ## Star click → single writer → multi-surface sync

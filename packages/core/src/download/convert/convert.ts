@@ -1,8 +1,8 @@
 import { ImageInfo } from '@mbd/core/types';
-import { extractMetadata, injectMetadata, ImageMetadata } from '@mbd/core/download/convert/metadata';
+import { extractMetadata, injectMetadata, uprightMetadata, ImageMetadata } from '@mbd/core/download/convert/metadata';
 
 /**
- * Client-side image format conversion, run in the popup/bubble. The source image
+ * Client-side image format conversion. The source image
  * is fetched to a blob first (host permissions bypass page CORS), and the blob is
  * same-origin, so drawing it to a canvas and reading it back is NOT tainted.
  */
@@ -107,7 +107,7 @@ export async function convertImage(
   try {
     const header = new Uint8Array(await blob.slice(0, 4096).arrayBuffer());
     if (isAnimatedImage(header)) return null;
-    const meta: ImageMetadata = opts.preserveMetadata ? await extractMetadata(blob) : {};
+    const meta: ImageMetadata = opts.preserveMetadata ? uprightMetadata(await extractMetadata(blob)) : {};
     const bitmap = await deps.createImageBitmap(blob);
     const canvas = deps.makeCanvas(bitmap.width, bitmap.height);
     const ctx = canvas.getContext('2d');

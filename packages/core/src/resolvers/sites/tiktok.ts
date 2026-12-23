@@ -69,7 +69,7 @@ export function tiktokMediaFromJson(text: string | null | undefined): MediaCandi
   const video = item.video;
   if (!video) return [];
   let best: { br: number; url: string } | null = null;
-  for (const b of video.bitrateInfo ?? []) {
+  for (const b of Array.isArray(video.bitrateInfo) ? video.bitrateInfo : []) {
     const url = pinTikTok((b?.PlayAddr?.UrlList ?? [])[0]);
     if (!url) continue;
     const br = Number(b?.Bitrate) || 0;

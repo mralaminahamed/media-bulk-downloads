@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate';
 import { ImageInfo, SettingsData } from '@mbd/core/types';
+import { readBounded } from '@mbd/core/download/stream/bounded-fetch';
 import { STREAM_MAX_BYTES } from '@mbd/core/download/stream/capture-constants';
 import { buildDownloadFilename } from '@mbd/core/collection/download-name';
 import { hostFromUrl, registrableDomain, sanitizePathSegment, todayISO } from '@mbd/core/collection/paths';
@@ -7,10 +8,10 @@ import { buildMediaSidecar, serializeSidecar, sidecarName } from '@mbd/core/down
 import { isSafeCaptureUrl } from '@mbd/core/download/stream/ssrf-guard';
 
 /**
- * Builds a single ZIP archive from collected media, run in the popup/bubble
- * React context (both are extension pages with `<all_urls>` host permission, so
- * their `fetch` bypasses page CORS). Each item's bytes are fetched and stored
- * under the SAME folder/name it would get as an individual download, so
+ * Builds a single ZIP archive from collected media, run in an extension context
+ * with `<all_urls>` host permission, so its `fetch` bypasses page CORS. Each item's
+ * bytes are fetched and stored under the SAME folder/name it would get as an
+ * individual download, so
  * unzipping reproduces the user's configured layout. Fetch failures (a CDN that
  * 403s a hotlink, a network error) don't abort the archive — the item is
  * reported in `failed` so the caller can fall back to an individual download.
@@ -35,7 +36,7 @@ export interface ZipResult {
 
 /** Total in-memory bytes buildZip will accumulate before archiving. Shares the
  *  stream-capture ceiling (STREAM_MAX_BYTES) so a huge selection can't exhaust the
- *  popup/bubble page's memory and lose the whole batch — items past the cap are
+ *  building page's memory and lose the whole batch — items past the cap are
  *  reported in `failed` for individual download instead. */
 export const ZIP_MAX_BYTES = STREAM_MAX_BYTES;
 
@@ -77,21 +78,21 @@ function uniquePath(path: string, used: Set<string>): string {
 
 /**
  * Fetch a URL's bytes, or null on any failure (blocked host, non-ok status,
- * network, empty). This fetch runs with the popup/bubble's `<all_urls>` grant
+ * network, empty, a server that stops sending). It runs with the `<all_urls>` grant
  * and bypasses CORS, so a page-controlled media `src` is an SSRF vector — the
  * same one the stream-capture engines guard against. Refuse a disallowed host
  * up front, and refuse redirects so a public URL can't 30x into an internal one.
  * A blocked item returns null and lands in `failed` like any other fetch miss.
  */
-async function fetchBytes(url: string, doFetch: typeof fetch, maxBytes?: number): Promise<Uint8Array | null> {
+async function fetchBytes(url: string, doFetch: typeof fetch, maxBytes: number): Promise<Uint8Array | null> {
   if (!isSafeCaptureUrl(url)) return null;
   try {
     const res = await doFetch(url, { redirect: 'error' });
     if (!res.ok) return null;
     const declared = Number(res.headers?.get?.('content-length'));
-    if (maxBytes != null && Number.isFinite(declared) && declared > maxBytes) return null;
-    const buf = await res.arrayBuffer();
-    return buf.byteLength > 0 ? new Uint8Array(buf) : null;
+    if (Number.isFinite(declared) && declared > maxBytes) return null;
+    const bytes = await readBounded(res, maxBytes);
+    return bytes.length > 0 ? bytes : null;
   } catch {
     return null;
   }

@@ -1,13 +1,7 @@
-import { AudioFormat, CaptureProgressMessage, CaptureStreamMessage, CaptureStreamResponse, ImageInfo } from '@mbd/core/types';
+import { AudioFormat, CaptureStreamResponse, ImageInfo } from '@mbd/core/types';
+import { newCaptureRunId, requestWithProgress } from '@/extension/shared/active-tab/request-with-progress';
 
-/**
- * A unique id for one capture run. Deliberately NOT crypto.randomUUID — that is
- * secure-context-only, and this helper also runs in the on-page bubble (a content
- * script) on plain http pages where randomUUID is undefined. A timestamp + random
- * suffix is unique enough to disambiguate concurrent captures.
- */
-export const newCaptureRunId = (): string =>
-  `cap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+export { newCaptureRunId };
 
 /**
  * Ask the background to capture an HLS stream in the offscreen document. The
@@ -24,27 +18,9 @@ export function requestCaptureStream(
   audioFormat?: AudioFormat,
   quality?: number | 'highest' | 'lowest',
 ): Promise<{ status: string; refusal?: { code: string } }> {
-  return new Promise((resolve) => {
-    const runId = newCaptureRunId();
-    const listener = (msg: unknown): void => {
-      const p = msg as CaptureProgressMessage;
-      if (p && p.type === 'CAPTURE_PROGRESS' && p.runId === runId) onProgress(p.done, p.total);
-    };
-    chrome.runtime.onMessage.addListener(listener);
-    const message: CaptureStreamMessage = {
-      type: 'CAPTURE_STREAM', runId, item, sourcePage, audioOnly,
-      ...(audioFormat ? { audioFormat } : {}),
-      ...(quality != null ? { quality } : {}),
-    };
-    try {
-      chrome.runtime.sendMessage(message, (response?: CaptureStreamResponse) => {
-        chrome.runtime.onMessage.removeListener(listener);
-        void chrome.runtime.lastError;
-        resolve({ status: response?.status ?? 'Couldn’t capture the stream.', refusal: response?.refusal });
-      });
-    } catch {
-      chrome.runtime.onMessage.removeListener(listener);
-      resolve({ status: 'Couldn’t capture the stream.' });
-    }
-  });
+  return requestWithProgress<CaptureStreamResponse>((runId) => ({
+    type: 'CAPTURE_STREAM', runId, item, sourcePage, audioOnly,
+    ...(audioFormat ? { audioFormat } : {}),
+    ...(quality != null ? { quality } : {}),
+  }), onProgress).then((response) => ({ status: response?.status ?? 'Couldn’t capture the stream.', refusal: response?.refusal }));
 }

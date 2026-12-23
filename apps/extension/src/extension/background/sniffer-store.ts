@@ -86,7 +86,8 @@ function memoizeResponseBody(res: Response): Response {
 function memoizeFetch(fetchFn: NetDeps['fetch']): NetDeps['fetch'] {
   const cache = new Map<string, Promise<Response>>();
   return ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> => {
-    const key = String(input);
+    // Different POSTs share one URL (every Twitch clip query does).
+    const key = `${init?.method ?? 'GET'} ${String(input)} ${typeof init?.body === 'string' ? init.body : ''}`;
     let cached = cache.get(key);
     if (!cached) {
       cached = fetchFn(input, init).then(memoizeResponseBody);

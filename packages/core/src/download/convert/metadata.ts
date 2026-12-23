@@ -248,6 +248,39 @@ function parseIloc(b: Uint8Array, start: number, end: number): Map<number, { off
   return out;
 }
 
+/** TIFF tag 0x0112 set to 1 ("upright") in a copy of the EXIF block; the block
+ *  itself when it has no such tag or is damaged. */
+function uprightExif(exif: Uint8Array): Uint8Array {
+  const out = exif.slice();
+  const v = new DataView(out.buffer);
+  try {
+    const le = v.getUint16(0) === 0x4949;
+    const ifd = v.getUint32(4, le);
+    const count = v.getUint16(ifd, le);
+    for (let i = 0; i < count; i++) {
+      const entry = ifd + 2 + i * 12;
+      if (v.getUint16(entry, le) !== 0x0112) continue;
+      v.setUint16(entry + 8, 1, le);
+      return out;
+    }
+  } catch {
+    /* an offset outside the block */
+  }
+  return exif;
+}
+
+/** The metadata for pixels a canvas already turned upright: copying the source's
+ *  orientation as well would make viewers turn the image a second time. */
+export function uprightMetadata(meta: ImageMetadata): ImageMetadata {
+  const out: ImageMetadata = {};
+  if (meta.exif) out.exif = uprightExif(meta.exif);
+  if (meta.xmp) {
+    const xmp = ascii(meta.xmp, 0, meta.xmp.length);
+    out.xmp = bytesOf(xmp.replace(/(tiff:Orientation(?:\s*=\s*["']|>))[2-8]/g, (_, tag: string) => `${tag}1`));
+  }
+  return out;
+}
+
 /** Re-inject metadata into converted output bytes. Returns the original bytes
  *  unchanged when there is nothing to inject, or null when the metadata cannot
  *  fit the target container (so the caller falls back to the original file). */

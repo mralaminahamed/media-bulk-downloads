@@ -51,3 +51,7 @@ describe('xhamsterMediaFromHtml', () => {
     expect(xhamsterMediaFromHtml('<div>no initials</div>', '1')).toEqual([]);
   });
 });
+
+it('returns nothing, without throwing, when h264 is not a list', () => {
+  expect(xhamsterMediaFromHtml('window.initials={"videoModel":{"sources":{"standard":{"h264":{"a":1}}}}};')).toEqual([]);
+});

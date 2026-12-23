@@ -862,3 +862,51 @@ seg0.ts
     });
   });
 });
+
+describe('captureHls — init segments', () => {
+  const list = (...lines: string[]) => ['#EXTM3U', ...lines, '#EXT-X-ENDLIST'].join('\n');
+  const run = (text: string, over: Partial<HlsDeps> = {}) =>
+    captureHls('https://cdn.test/v/index.m3u8', fakeDeps(over, { 'index.m3u8': text }));
+
+  const twoInits = list(
+    '#EXT-X-MAP:URI="main.mp4"', '#EXTINF:4,', '1.m4s',
+    '#EXT-X-DISCONTINUITY', '#EXT-X-MAP:URI="ad.mp4"', '#EXTINF:4,', 'ad1.m4s',
+  );
+
+  it('refuses a stream whose parts need different init segments, before fetching media', async () => {
+    const fetched: string[] = [];
+    const fetchBytes = async (url: string) => { fetched.push(url.split('/').pop()!); return bytesOf(`BODY:${url}`); };
+    await expect(run(twoInits, { fetchBytes })).rejects.toMatchObject({ code: 'multi-part' });
+    expect(fetched).not.toContain('1.m4s');
+  });
+
+  it('captures a stream that repeats the same init segment', async () => {
+    const res = await run(twoInits, { fetchBytes: async (url) => bytesOf(url.endsWith('.mp4') ? 'INIT|' : `${url.split('/').pop()}|`) });
+    expect(strOf(res.bytes)).toBe('INIT|1.m4s|ad1.m4s|');
+  });
+
+  it('does not carry a byte range over to a later init segment', () => {
+    const pl = parseMediaPlaylist(list(
+      '#EXT-X-MAP:URI="a.mp4",BYTERANGE="700@0"', '#EXTINF:4,', '1.m4s',
+      '#EXT-X-MAP:URI="b.mp4"', '#EXTINF:4,', '2.m4s',
+    ), 'https://cdn.test/v/index.m3u8');
+    expect(pl.segments.map((s) => s.init)).toEqual([
+      { uri: 'https://cdn.test/v/a.mp4', byteRange: { length: 700, offset: 0 }, key: undefined },
+      { uri: 'https://cdn.test/v/b.mp4', byteRange: undefined, key: undefined },
+    ]);
+  });
+
+  it('decrypts an init segment that follows an AES-128 key', async () => {
+    const text = list(
+      '#EXT-X-KEY:METHOD=AES-128,URI="k.key",IV=0x00000000000000000000000000000005',
+      '#EXT-X-MAP:URI="init.mp4"', '#EXTINF:4,', '1.m4s',
+    );
+    const ivs: number[] = [];
+    const res = await run(text, {
+      fetchBytes: async (url) => (url.endsWith('.key') ? new Uint8Array(16) : bytesOf(`ENC:${url.split('/').pop()}|`)),
+      decrypt: async (_k, iv, data) => { ivs.push(iv[15]); return bytesOf(strOf(data).replace('ENC', 'PLAIN')); },
+    });
+    expect(strOf(res.bytes)).toBe('PLAIN:init.mp4|PLAIN:1.m4s|');
+    expect(ivs).toEqual([5, 5]);
+  });
+});

@@ -217,7 +217,7 @@ an image for **Download image (original quality)** and **Add image to Favourites
 | `storage`        | Keep your settings and download history locally on your device            |
 | `tabs`           | Read the active tab's URL/title to label downloads and open a source page |
 | `contextMenus`   | Add right-click actions (download all / this image, add to favourites)    |
-| `offscreen`      | Assemble HLS/DASH video streams (fetch and join segments) in the background |
+| `offscreen`      | Assemble HLS/DASH video streams, build ZIP archives, and convert and compare images in the background |
 | `<all_urls>`     | Read media on whatever page you run the extension on                      |
 
 Optional (requested only when you turn the feature on, never at install):

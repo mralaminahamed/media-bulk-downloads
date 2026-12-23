@@ -20,18 +20,26 @@ export function jsonByteSize(value: unknown): number {
   return encoder.encode(JSON.stringify(value)).length;
 }
 
+/** An entry above this share of the budget is dropped before any smaller one. */
+const BULKY_SHARE = 0.1;
+
 /**
- * Keep leading entries until the cumulative UTF-8 byte budget is exceeded;
- * always keeps at least one entry even if it alone is over budget. Callers pass
- * the list already ordered by keep-priority (newest-first).
+ * Trim a list, ordered by keep-priority (newest-first), to a UTF-8 byte budget.
+ * Bulky entries (inline base64 images) go first, largest first, so one of them
+ * can't push out hundreds of small ones; then the oldest go. Always keeps at
+ * least one entry even if it alone is over budget.
  */
 export function withinByteBudget<T>(entries: T[], maxBytes: number): T[] {
-  let total = 0;
-  const out: T[] = [];
-  for (const entry of entries) {
-    total += jsonByteSize(entry);
-    if (total > maxBytes && out.length) break;
-    out.push(entry);
+  let kept = entries.map((entry) => ({ entry, size: jsonByteSize(entry) }));
+  let total = kept.reduce((n, k) => n + k.size, 0);
+  const drop = new Set<(typeof kept)[number]>();
+  const bulky = kept.filter((k) => k.size > maxBytes * BULKY_SHARE).reverse().sort((a, b) => b.size - a.size);
+  for (const k of bulky) {
+    if (total <= maxBytes || drop.size === kept.length - 1) break;
+    drop.add(k);
+    total -= k.size;
   }
-  return out;
+  kept = kept.filter((k) => !drop.has(k));
+  while (total > maxBytes && kept.length > 1) total -= kept.pop()!.size;
+  return kept.map((k) => k.entry);
 }

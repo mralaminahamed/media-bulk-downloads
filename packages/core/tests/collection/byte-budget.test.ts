@@ -30,3 +30,20 @@ describe('withinByteBudget', () => {
     expect(withinByteBudget(entries, 30)).toEqual(['一二三四', '五六七八']);
   });
 });
+
+describe('withinByteBudget — one bulky entry', () => {
+  const small = Array.from({ length: 300 }, (_, i) => `https://cdn.test/${i}.jpg`);
+
+  it('drops the bulky entry instead of everything after it', () => {
+    expect(withinByteBudget(['x'.repeat(1_000_000), ...small], 1_000_000)).toEqual(small);
+  });
+
+  it('keeps a bulky entry that fits beside the others', () => {
+    const bulky = 'x'.repeat(500_000);
+    expect(withinByteBudget([bulky, ...small], 1_000_000)).toEqual([bulky, ...small]);
+  });
+
+  it('still drops the oldest first when every entry is small', () => {
+    expect(withinByteBudget(small, 280)).toEqual(small.slice(0, 11));
+  });
+});

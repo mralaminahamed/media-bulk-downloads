@@ -53,6 +53,7 @@ export type DashErrorCode =
   | 'drm'
   | 'unsupported'
   | 'audio-unavailable'
+  | 'multi-part'
   | 'empty'
   | 'too-large'
   | 'fetch-failed';
@@ -89,6 +90,8 @@ export interface DashRepresentation {
 export interface DashManifest {
   isLive: boolean;
   hasDrm: boolean;
+  /** More than one Period holds media; only the first is described here. */
+  multiPart: boolean;
   video: DashRepresentation[];
   audio: DashRepresentation[];
   durationSec: number;
@@ -153,7 +156,8 @@ export function parseMpd(xml: string, baseUrl: string): DashManifest {
 
   const periods = kids(mpd, 'Period');
   const period = periods[0];
-  if (!period) return { isLive, hasDrm, video: [], audio: [], durationSec };
+  const multiPart = periods.filter((p) => kids(p, 'AdaptationSet').length).length > 1;
+  if (!period) return { isLive, hasDrm, multiPart, video: [], audio: [], durationSec };
   const periodDuration = parseIso8601Duration(period.getAttribute('duration') || '');
   if (periods.length > 1) {
     const nextStart = parseIso8601Duration(periods[1].getAttribute('start') || '');
@@ -189,7 +193,7 @@ export function parseMpd(xml: string, baseUrl: string): DashManifest {
       });
     }
   }
-  return { isLive, hasDrm, video, audio, durationSec };
+  return { isLive, hasDrm, multiPart, video, audio, durationSec };
 }
 
 /** Upper bound on the number of media segments a single Representation may expand
@@ -284,6 +288,7 @@ export function selectRepresentation(
 export function assertDownloadable(m: DashManifest, audioOnly = false): void {
   if (m.isLive) throw new DashError('live', 'This is a live (dynamic) stream — there is no single file to save.');
   if (m.hasDrm) throw new DashError('drm', 'This stream is DRM-protected and cannot be captured.');
+  if (m.multiPart) throw new DashError('multi-part', 'This stream joins several separately encoded parts.');
   if (audioOnly) {
     if (!m.audio.length) throw new DashError('audio-unavailable', 'This stream has no audio track to extract as audio-only.');
     return;

@@ -9,24 +9,7 @@ import { useNearDuplicates } from '@/extension/popup/hooks/useNearDuplicates';
 
 const HASH_TABLE = new Map<string, string>();
 
-class FakeWorker {
-  onmessage: ((e: MessageEvent) => void) | null = null;
-  onerror: (() => void) | null = null;
-  postMessage(msg: { id: string }): void {
-    queueMicrotask(() => {
-      const pHash = HASH_TABLE.get(msg.id);
-      const data = pHash === undefined ? { type: 'HASH_ERROR', id: msg.id } : { type: 'HASHED', id: msg.id, pHash };
-      this.onmessage?.({ data } as MessageEvent);
-    });
-  }
-  terminate(): void {}
-}
-
-const hooks = vi.hoisted(() => ({ onFetch: null as null | ((src: string) => void) }));
-vi.mock('@/extension/popup/utils', async (orig) => ({
-  ...(await orig<typeof import('@/extension/popup/utils')>()),
-  fetchImageBytes: vi.fn(async (src: string) => { hooks.onFetch?.(src); return new ArrayBuffer(8); }),
-}));
+let onHash: ((src: string) => void) | null = null;
 
 const img = (src: string, extra: Partial<ImageInfo> = {}): ImageInfo => ({
   src,
@@ -57,8 +40,11 @@ function harness(images: ImageInfo[], threshold = 8) {
 
 beforeEach(() => {
   HASH_TABLE.clear();
-  hooks.onFetch = null;
-  vi.stubGlobal('Worker', FakeWorker);
+  onHash = null;
+  vi.mocked(chrome.runtime.sendMessage).mockReset().mockImplementation(((message: { type: string; src: string }, reply: (r: unknown) => void) => {
+    onHash?.(message.src);
+    queueMicrotask(() => reply(HASH_TABLE.get(message.src) ?? null));
+  }) as never);
 });
 
 describe('useNearDuplicates', () => {
@@ -141,7 +127,7 @@ describe('useNearDuplicates', () => {
     const { view, rawImagesRef } = harness(images);
 
     let bumped = false;
-    hooks.onFetch = () => {
+    onHash = () => {
       if (bumped) return;
       bumped = true;
       rawImagesRef.current = rawImagesRef.current!.map((i) => ({ ...i, fileSize: 4242 }));
@@ -167,7 +153,7 @@ describe('useNearDuplicates', () => {
     const { view, rawImagesRef } = harness(images);
 
     let bumped = false;
-    hooks.onFetch = () => {
+    onHash = () => {
       if (bumped) return;
       bumped = true;
       rawImagesRef.current = [img('https://x/thumb.jpg'), img('https://x/RESOLVED.jpg')];
@@ -190,5 +176,25 @@ describe('useNearDuplicates', () => {
 
     expect(rawImagesRef.current[0].nearDuplicate).toBeFalsy();
     expect(view.result.current.running).toBe(false);
+  });
+
+  it('cancels at once although the background has not answered yet', async () => {
+    vi.mocked(chrome.runtime.sendMessage).mockImplementation((() => {}) as never);
+    const { view, rawImagesRef } = harness([img('https://x/a.jpg'), img('https://x/b.jpg')]);
+
+    await act(async () => {
+      const p = view.result.current.run();
+      view.result.current.cancel();
+      await p;
+    });
+
+    expect(view.result.current.running).toBe(false);
+    expect(rawImagesRef.current.every((i) => !i.nearDuplicate)).toBe(true);
+  });
+
+  it('says when the images could not be read, instead of "none found"', async () => {
+    const { view, getState } = harness([img('https://x/a.jpg'), img('https://x/b.jpg')]);
+    await act(async () => { await view.result.current.run(); });
+    expect(getState().status).toBe('Couldn’t read enough of these images to compare them.');
   });
 });

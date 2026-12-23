@@ -10,7 +10,6 @@ vi.mock('@/extension/background/download/sidecar-writer', () => ({
   scheduleSidecar: vi.fn(),
   __resetSidecarWriter: vi.fn(),
 }));
-import { scheduleSidecar } from '@/extension/background/download/sidecar-writer';
 import * as dlKeys from '@/extension/background/download/downloaded-keys';
 import { SrcKeySet } from '@mbd/core/collection/canonical';
 
@@ -864,51 +863,6 @@ describe('DOWNLOAD_IMAGES — settings gate (no ephemeral-worker default-setting
   });
 });
 
-describe('DOWNLOAD_ZIP — archive bytes → data URL → chrome.downloads', () => {
-  beforeEach(() => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_keys, cb) => cb({}));
-    loadSettings();
-    (chrome.downloads.download as Mock).mockReset();
-  });
-
-  it('downloads a base64 data: URL with the given filename, saveAs, and uniquify', async () => {
-    (chrome.downloads.download as Mock).mockImplementation((_o, cb) => cb(5));
-    const sendResponse = vi.fn();
-    const b64 = 'UEsDBA==';
-
-    const handled = messageHandler(
-      { type: 'DOWNLOAD_ZIP', b64, filename: 'example.com-media-2026-07-06.zip' },
-      {},
-      sendResponse,
-    );
-    expect(handled).toBe(true);
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(chrome.downloads.download).toHaveBeenCalledWith(
-      expect.objectContaining({
-        url: 'data:application/zip;base64,UEsDBA==',
-        filename: 'example.com-media-2026-07-06.zip',
-        saveAs: false,
-        conflictAction: 'uniquify',
-      }),
-      expect.any(Function),
-    );
-    expect(sendResponse).toHaveBeenCalledWith({ status: 'success', message: 'Saved example.com-media-2026-07-06.zip.' });
-  });
-
-  it('reports an error when chrome cannot start the download', async () => {
-    (chrome.downloads.download as Mock).mockImplementation((_o, cb) => {
-      (chrome.runtime as unknown as { lastError?: unknown }).lastError = { message: 'boom' };
-      cb(undefined);
-      (chrome.runtime as unknown as { lastError?: unknown }).lastError = undefined;
-    });
-    const sendResponse = vi.fn();
-    messageHandler({ type: 'DOWNLOAD_ZIP', b64: 'AQ==', filename: 'x.zip' }, {}, sendResponse);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(sendResponse).toHaveBeenCalledWith({ status: 'error', message: "Couldn't save x.zip." });
-  });
-});
-
 describe('SET_SETTINGS (serialized settings writer)', () => {
   it('deep-merges a partial bubblePosition patch, preserving the stored drag-only x/y + panelPoint', async () => {
     (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) =>
@@ -1174,58 +1128,6 @@ describe('completion notification', () => {
     await new Promise((r) => setTimeout(r, 0));
     notifyBatchDone({ total: 0, succeeded: 0, failed: 0, skipped: 0 });
     expect(chrome.notifications.create).not.toHaveBeenCalled();
-  });
-});
-
-describe('DOWNLOAD_BYTES router', () => {
-  beforeEach(() => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) => cb({}));
-    loadSettings();
-    (chrome.downloads.download as Mock).mockReset().mockImplementation((_o, cb) => cb?.(1));
-  });
-
-  it('saves a base64 data URL with the given mime and filename', async () => {
-    messageHandler(
-      { type: 'DOWNLOAD_BYTES', filename: 'cat.png', b64: 'UEsDBA==', mime: 'image/png' },
-      {},
-      vi.fn(),
-    );
-    await new Promise((r) => setTimeout(r, 0));
-    const arg = (chrome.downloads.download as Mock).mock.calls.at(-1)![0];
-    expect(arg.filename).toBe('cat.png');
-    expect(arg.url).toBe('data:image/png;base64,UEsDBA==');
-    expect(arg.conflictAction).toBe('uniquify');
-  });
-
-  it('schedules a metadata sidecar mapped from `source` when metadataSidecar is on (#284, I8)', async () => {
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) => cb({ settings: { metadataSidecar: true } }));
-    loadSettings();
-    await new Promise((r) => setTimeout(r, 0));
-    (scheduleSidecar as Mock).mockClear();
-    (chrome.downloads.download as Mock).mockReset().mockImplementation((_o, cb) => cb?.(88));
-
-    messageHandler(
-      {
-        type: 'DOWNLOAD_BYTES', filename: 'sub/pic.png', b64: 'AAAA', mime: 'image/png',
-        source: {
-          src: 'https://cdn/x.webp?token=SECRET', alt: 'a cat', width: 800, height: 600,
-          type: 'webp', kind: 'image', ext: 'png', fileSize: 1234,
-          sourcePageUrl: 'https://site/p', sourcePageTitle: 'P',
-        },
-      },
-      {},
-      vi.fn(),
-    );
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(scheduleSidecar).toHaveBeenCalledWith(88, 'sub/pic.png', expect.any(String));
-    const json = JSON.parse((scheduleSidecar as Mock).mock.calls[0][2] as string);
-    expect(json).toMatchObject({ alt: 'a cat', width: 800, height: 600, format: 'png', pageUrl: 'https://site/p', pageTitle: 'P' });
-    expect((scheduleSidecar as Mock).mock.calls[0][2]).not.toContain('SECRET');
-
-    (chrome.storage.sync.get as Mock).mockImplementation((_k, cb) => cb({}));
-    loadSettings();
-    await new Promise((r) => setTimeout(r, 0));
   });
 });
 

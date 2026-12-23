@@ -18,15 +18,15 @@ until you ask.
 ```mermaid
 flowchart TB
   R["Click Find near-duplicates"] --> FE["Fetch each eligible image's bytes (bounded parallel)"]
-  FE --> H["Hash each image in a Web Worker (DCT perceptual hash, 64-bit)"]
+  FE --> H["Hash each image in the background (DCT perceptual hash, 64-bit)"]
   H --> CL["Cluster images within the similarity threshold"]
   CL --> K["Keep the largest copy of each cluster"]
   K --> HIDE["Mark the rest near-duplicate and hide them"]
 ```
 
-Each eligible image is fetched (from the extension's own context, which bypasses
-page CORS) and hashed off the main thread in a Web Worker, so the popup stays
-responsive. The hash is a classic DCT perceptual hash: a 64-bit fingerprint that
+Each eligible image is fetched and hashed in the extension's background context,
+which bypasses page CORS, so the pass works the same from the popup and the on-page
+bubble. The hash is a classic DCT perceptual hash: a 64-bit fingerprint that
 is close for two versions of the same picture even at different resolutions or
 after a re-encode.
 

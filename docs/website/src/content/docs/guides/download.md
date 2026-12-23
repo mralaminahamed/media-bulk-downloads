@@ -120,18 +120,22 @@ download, via `enqueueMedia`:
 `Nothing new — N already saved` means the batch had items but every eligible one
 was skipped as an on-disk duplicate, so nothing was queued.
 
+When browser storage is too full to keep the queue, the downloads still run from
+memory, and the reply asks the user to keep the browser open until they finish.
+
 ## Archive, text, and converted downloads
 
-The service worker has no `URL.createObjectURL`, so anything the popup builds in memory reaches `chrome.downloads` as a base64 `data:` URL. These three messages all honor `saveAs`; none go through the
-queue.
+Building a file needs the images' bytes, which the popup and the on-page bubble are the wrong place for: both can close at any moment, and the bubble is bound by the page's CORS rules. So they only send the
+list, and the work runs in the context that also captures streams: the offscreen document on Chrome and Edge, the background page on Firefox and Safari (`capture/media-jobs.ts`). It publishes the result as a
+`blob:` URL for the worker to download, so a file can be larger than one extension message. Requests carry cookies like a normal download, time out after 30 seconds without an answer or without data, and refuse
+internal addresses. Closing the popup doesn't stop the job. These messages all honor `saveAs`.
 
-- **`DOWNLOAD_ZIP`**: the popup fetches and zips the selected media in its own context (its `fetch` bypasses page CORS), names the entries with the same
-  `buildDownloadFilename`, then sends the archive bytes plus a zip filename. The worker writes it and replies `Saved <name>.` / `Couldn't save <name>.` No per-file history is recorded. Items that
-  couldn't be fetched fall back to a normal `DOWNLOAD_IMAGES` batch; if nothing could be fetched, the whole set falls back to per-file downloads.
-- **`DOWNLOAD_TEXT`**: a text export (a URL list or a JSON backup). Written as a
-  `data:` URL of the given MIME. Fire-and-forget, no history.
-- **`DOWNLOAD_BYTES`**: convert-on-download. The popup re-encodes an image to PNG/JPEG via canvas and sends the bytes; the filename uses the converted extension. The worker records the original
-  source src to history, so a converted file still gets the "already downloaded" mark and dedups like a plain download.
+- **`DOWNLOAD_ZIP`**: fetches and zips the media, naming the entries with the same `buildDownloadFilename`. The reply says what was saved. No per-file history is recorded. Files that couldn't be added, or all of
+  them if the ZIP couldn't be built, are queued as normal downloads.
+- **`DOWNLOAD_CONVERTED`**: convert-on-download. Each image is re-encoded to PNG/JPEG via canvas, upright, and the filename uses the converted extension. The worker records the original source src to history, so a
+  converted file still gets the "already downloaded" mark and dedups like a plain download. Files that can't be converted are queued as they are.
+- **`DOWNLOAD_TEXT`**: a text export (a URL list or a JSON backup), written as a `data:` URL of the given MIME. Fire-and-forget, no history. Firefox refuses `data:` downloads, so there the downloader turns it into
+  a `blob:` URL first.
 
 ## The `settingsReady` gate
 

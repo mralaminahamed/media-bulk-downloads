@@ -24,14 +24,23 @@ interface Deps {
 
 let deps: Deps = { getConcurrency: () => 5, getSaveAs: () => false };
 
+/** The latest state when browser storage was too full to keep it. Without it, the
+ *  next read would return an older queue and drop everything added since. */
+let unsaved: QueueState | null = null;
+
+const readQueue = async (): Promise<QueueState> => unsaved ?? loadQueue();
+
+/** Whether the queue would be lost if the browser closed now. */
+export const isQueueUnsaved = (): boolean => unsaved !== null;
+
 let chain: Promise<unknown> = Promise.resolve();
 function withState<T>(fn: (s: QueueState) => Promise<{ state: QueueState; value: T }>): Promise<T> {
   const run = chain.then(async () => {
-    const s = await loadQueue();
+    const s = await readQueue();
     const { state, value } = await fn(s);
     if (state !== s) {
-      const persisted = await saveQueue(state);
-      if (!persisted) {
+      unsaved = (await saveQueue(state)) ? null : state;
+      if (unsaved) {
         console.warn('[mbd] download queue exceeded the storage quota; pending items may not survive a service-worker restart.');
       }
     }
@@ -61,7 +70,7 @@ let batch = { done: 0, failed: 0, skipped: 0 };
 async function notifyIfDrained(): Promise<void> {
   if (batch.done === 0 && batch.failed === 0 && batch.skipped === 0) return;
   let s: QueueState;
-  try { s = await loadQueue(); } catch { return; }
+  try { s = await readQueue(); } catch { return; }
   if (s.items.some((i) => i.status === 'queued' || i.status === 'active')) return;
   const { done, failed, skipped } = batch;
   batch = { done: 0, failed: 0, skipped: 0 };
@@ -174,7 +183,7 @@ export async function handleDownloadChanged(change: DownloadChange): Promise<voi
   const current = change.state;
   if (current !== 'complete' && current !== 'interrupted') return;
 
-  const snapshot = await loadQueue();
+  const snapshot = await readQueue();
   const item = snapshot.items.find((i) => i.downloadId === change.id && i.status === 'active');
   if (!item) return;
 
@@ -251,7 +260,7 @@ function scheduleNudgeAt(readyAt: number, delayMs: number): void {
 
 async function armRetryNudge(): Promise<void> {
   let s: QueueState;
-  try { s = await loadQueue(); } catch { return; }
+  try { s = await readQueue(); } catch { return; }
   if (s.paused) return;
   const raw = deps.getConcurrency();
   const cap = Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
@@ -274,7 +283,7 @@ function ensureProgressPoll(): void {
 }
 
 async function pollProgress(): Promise<void> {
-  const snapshot = await loadQueue();
+  const snapshot = await readQueue();
   const actives = snapshot.items.filter((i) => i.status === 'active' && i.downloadId !== undefined);
   if (actives.length === 0) { stopProgressPoll(); return; }
 
@@ -341,7 +350,7 @@ export async function retryQueueItem(id: string, referer = false): Promise<void>
 }
 
 export async function getQueueSnapshot(): Promise<QueueState> {
-  return loadQueue();
+  return readQueue();
 }
 
 /** Drop the names of matching files once the user has forgotten the folder. */
@@ -364,7 +373,7 @@ export async function retryAllFailedQueue(): Promise<void> {
 }
 
 export async function openQueueItem(id: string): Promise<void> {
-  const s = await loadQueue();
+  const s = await readQueue();
   const it = s.items.find((i) => i.id === id);
   if (it && it.status === 'done' && it.downloadId !== undefined) platform.downloader.open(it.downloadId);
 }
@@ -372,7 +381,7 @@ export async function openQueueItem(id: string): Promise<void> {
 export async function reconcileQueue(): Promise<void> {
   let snapshot: QueueState;
   try {
-    snapshot = await loadQueue();
+    snapshot = await readQueue();
   } catch {
     return;
   }

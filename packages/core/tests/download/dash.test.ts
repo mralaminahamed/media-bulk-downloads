@@ -410,7 +410,7 @@ describe('selectRepresentation', () => {
 });
 
 describe('assertDownloadable', () => {
-  const base = { isLive: false, hasDrm: false, durationSec: 6, audio: [] as never[] };
+  const base = { isLive: false, hasDrm: false, multiPart: false, durationSec: 6, audio: [] as never[] };
   const withVideo = [{ id: 'v', bandwidth: 1, contentType: 'video', baseUrl: 'https://x/', template: { startNumber: 1, timescale: 1 } }] as never;
   it('refuses a live manifest', () => {
     expect(() => assertDownloadable({ ...base, isLive: true, video: withVideo })).toThrow(/live/i);
@@ -626,5 +626,23 @@ describe('captureDash — e2e mux', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('captureDash — several Periods', () => {
+  const period = (id: string, body = '<AdaptationSet mimeType="video/mp4"><Representation id="v" bandwidth="1"><SegmentTemplate initialization="i.mp4" media="$Number$.m4s" duration="6" timescale="1"/></Representation></AdaptationSet>') =>
+    `<Period id="${id}" duration="PT6S">${body}</Period>`;
+  const mpd = (...periods: string[]) =>
+    `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" mediaPresentationDuration="PT12S">${periods.join('')}</MPD>`;
+
+  it('refuses instead of saving only the first part', async () => {
+    let fetched = 0;
+    const deps = { fetchText: async () => mpd(period('ad'), period('main')), fetchBytes: async () => { fetched++; return new Uint8Array(1); } };
+    await expect(captureDash('https://cdn.test/m.mpd', deps)).rejects.toMatchObject({ code: 'multi-part' });
+    expect(fetched).toBe(0);
+  });
+
+  it('ignores a Period with nothing in it', () => {
+    expect(parseMpd(mpd(period('main'), period('empty', '')), 'https://cdn.test/m.mpd').multiPart).toBe(false);
   });
 });

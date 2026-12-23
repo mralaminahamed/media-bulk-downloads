@@ -42,6 +42,7 @@ Everything else is refused up front with a specific code, so the UI can explain 
 | Sample-AES | `sample-aes` | n/a | Only full-segment AES-128 is supported. |
 | Non-AES-128 key | `unsupported-key` | n/a | Any other `EXT-X-KEY` method, or AES-128 with no key URI. |
 | Unsupported layout | n/a | `unsupported` | DASH `SegmentList`/`SegmentBase`-only, or an open-ended `SegmentTimeline` (`r="-1"`) with no known duration. |
+| Several parts | `multi-part` | `multi-part` | The stream joins separately encoded parts, often ads: differing `EXT-X-MAP` init segments, or more than one DASH `Period` with media. One MP4 can't hold them. |
 | Too many segments | `too-large` | `too-large` | DASH is capped at 100,000 segments. |
 | Empty / no variants | `empty`, `no-variants` | `empty`, `no-representations` | Nothing to fetch. |
 
@@ -73,7 +74,8 @@ The `streamQuality` setting maps to the engine:
 ## Containers and audio
 
 - **MPEG-TS** segments are concatenated into a `.ts` file.
-- **fMP4** segments (with an `EXT-X-MAP` init segment) are concatenated into `.mp4`.
+- **fMP4** segments (with an `EXT-X-MAP` init segment, decrypted when a key covers it)
+  are concatenated into `.mp4`.
 - **Demuxed** streams (separate audio rendition), and all DASH, are muxed with
   mp4box.js into a single `.mp4`.
 - **Audio-only** honours `audioFormat`: `m4a` remuxes the AAC verbatim (no

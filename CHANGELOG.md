@@ -25,6 +25,30 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shows no warning. (#560)
 - **Stream capture no longer hangs when a server stops sending data.** It fails with
   an error after 30 seconds without data. (#561)
+- **ZIP, image conversion and near-duplicate search work from the on-page bubble on
+  any site.** The page's own rules used to block them. Large ZIPs no longer fail, the
+  work continues when you close the popup, and a server that stops answering can't
+  hang it. Images behind a login are included.
+- **Text exports, backups and inline images save in Firefox.** Firefox refused them
+  without a message.
+- **Converted photos are no longer turned sideways** when "keep metadata" is on.
+- **One very large favourite or history entry no longer erases the rest.** If a
+  favourite can't be stored, the extension says so.
+- **Downloads aren't lost when browser storage is full.** They keep running, and the
+  extension asks you to keep the browser open until they finish.
+- **Streams with ads or several parts are refused with a clear reason** instead of
+  saving a broken or ad-only file.
+- **Different images are no longer merged into one:** Google image thumbnails, several
+  Twitch clips on a page, and Facebook avatars next to an opened photo.
+- **The largest size is picked** when an image's sizes differ only by a number in the
+  address.
+- **One broken site script no longer stops the whole scan.**
+- **Progress and result messages have their own line.** On pages with many images the
+  footer buttons used to hide them.
+
+### Security
+- Internal addresses written with a trailing dot (`http://localhost./`) are now blocked
+  like the others.
 
 ## [1.4.0] - 2026-09-13
 
