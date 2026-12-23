@@ -100,6 +100,7 @@ FILTER, SEARCH, AND DOWNLOAD
 • Bundle the selection into a single ZIP, or copy/export the media URLs as .txt
 • Organize into per-site / per-day / per-kind folders with {host}/{domain}/{date}/{kind} path tokens
 • A download history with one-click re-download, open file, or reveal in folder
+• Skip images that already exist in a folder you choose, even under another name (optional)
 • Favourites: star images, video, or audio to a list that persists across pages
 
 WORKS ON THE SITES YOU USE
@@ -206,9 +207,11 @@ ordinary timer. The alarm only resumes the user's own pending downloads.
 
 ```
 Runs an offscreen document to carry out media assembly that the short-lived
-service worker and the popup cannot hold open on their own — such as capturing a
-standard HLS (.m3u8) video stream by fetching and joining its segments — entirely
-on the user's device. No page content is transmitted.
+service worker and the popup cannot hold open on their own, entirely on the
+user's device: joining the segments of a standard HLS (.m3u8) or DASH stream,
+building a ZIP of the files the user selected, converting images to PNG or JPEG,
+comparing images to find near-duplicates, and rescanning a folder the user chose
+for duplicate checking. No page content is transmitted.
 ```
 
 **Host permissions (`<all_urls>`)**
@@ -334,7 +337,7 @@ WXT packages a store-ready zip per browser:
 ```bash
 corepack yarn zip:edge     # edge    → apps/extension/.output/media-bulk-downloads-<version>-edge.zip
 corepack yarn zip          # chrome  → …-chrome.zip
-corepack yarn zip:firefox  # firefox → …-firefox.zip (+ a -sources.zip for AMO)
+corepack yarn zip:firefox  # firefox → …-firefox.zip (sources for AMO: yarn zip:sources)
 corepack yarn zip:all      # all of the above
 ```
 
@@ -395,11 +398,11 @@ HOW TO TEST
 CONDITIONAL / NON-OBVIOUS FEATURES
 - On-page bubble: a draggable panel with the same tools, without opening the popup. Enable it in Settings ("Show on-page bubble").
 - Deep scan: an optional, bounded auto-scroll (button in the popup) that surfaces media on infinite-scroll / virtualized pages.
-- Resolve exact originals: OFF by default (Settings). When on, it fetches the highest-resolution file for several supported media hosts (e.g. Twitter, Wallhaven, Unsplash, Vimeo, Reddit, Bluesky, Pinterest, Flickr, ArtStation) directly from that media's own CDN. This is the only feature that contacts a host other than the current page.
+- Resolve exact originals: OFF by default (Settings). When on, it fetches the highest-resolution file for several supported media hosts (e.g. Twitter, Wallhaven, Unsplash, Vimeo, Reddit, Bluesky, Pinterest, Flickr, ArtStation) directly from that media's own CDN. Listing media makes no requests; media hosts are contacted only for things the user starts or turns on.
 - Download history: re-download, open file, or reveal in folder.
 
 PERMISSIONS
-downloads / downloads.open: save and reopen files. storage: local settings + history on the device. tabs: label a download with its source page and open that page on request. contextMenus: right-click download / favourite actions. alarms: wake the worker to retry failed downloads. offscreen: assemble HLS/DASH streams (fetch + join segments) on-device. Host <all_urls>: read media on whatever page the user runs it on; activates only when the user opens the popup or the on-page panel. Content scripts (manifest keys, not permissions): a page collector + six MAIN-world sniffers — one HLS/DASH manifest sniffer on <all_urls>, five scoped to Instagram/X/Facebook/Pinterest/MangaDex — read only URLs/JSON the page already loaded, send nothing off-device. notifications (optional, runtime): desktop toast when a batch finishes. declarativeNetRequestWithHostAccess (optional, runtime): retry a hotlink-blocked download (HTTP 403) with a temporary single-URL rule setting Referer/Origin to the item's source page — user-initiated downloads only, removed right after.
+downloads / downloads.open: save and reopen files. storage: local settings + history on the device. tabs: label a download with its source page and open that page on request. contextMenus: right-click download / favourite actions. alarms: wake the worker to retry failed downloads. offscreen: join HLS/DASH streams, build ZIPs, convert/compare images on-device. Host <all_urls>: read media on whatever page the user runs it on; activates only when the user opens the popup or the on-page panel. Content scripts (manifest keys, not permissions): a page collector + six MAIN-world sniffers — one HLS/DASH manifest sniffer on <all_urls>, five scoped to Instagram/X/Facebook/Pinterest/MangaDex — read only URLs/JSON the page already loaded, send nothing off-device. notifications (optional, runtime): desktop toast when a batch finishes. declarativeNetRequestWithHostAccess (optional, runtime): retry a hotlink-blocked download (HTTP 403) with a temporary single-URL rule setting Referer/Origin to the item's source page — user-initiated downloads only, removed right after.
 
 PRIVACY
 No data is collected or transmitted; no remote code is executed. Settings and history never leave the device.

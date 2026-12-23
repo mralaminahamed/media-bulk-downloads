@@ -167,7 +167,7 @@ yarn zip:all        # store zips for all three  → apps/extension/.output/*.zip
 |------------------------|-------------------------------------------------------------------|
 | Chrome Web Store       | `media-bulk-downloads-<version>-chrome.zip`                       |
 | Microsoft Edge Add-ons | `media-bulk-downloads-<version>-edge.zip`                         |
-| Firefox Add-ons (AMO)  | `media-bulk-downloads-<version>-firefox.zip` + the `-sources.zip` |
+| Firefox Add-ons (AMO)  | `media-bulk-downloads-<version>-firefox.zip` + the `-firefox-sources.zip` (`yarn zip:sources`) |
 
 Per-browser scripts (`build:firefox`, `zip:edge`, and so on) exist too. Validate the Firefox
 package with `yarn lint:firefox`. To load it by hand:

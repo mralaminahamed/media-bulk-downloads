@@ -93,6 +93,7 @@ FILTER, SEARCH, AND DOWNLOAD
 • Bundle the selection into a single ZIP, or copy/export the media URLs as .txt
 • Organize into per-site / per-day / per-kind folders with {host}/{domain}/{date}/{kind} path tokens
 • A download history with one-click re-download, open file, or reveal in folder
+• Skip images that already exist in a folder you choose, even under another name (optional)
 • Favourites: star images, video, or audio to a list that persists across pages
 
 WORKS ON THE SITES YOU USE
@@ -272,7 +273,7 @@ bundler). When prompted during submission, upload the sources archive and paste
 the build steps so a reviewer can reproduce the exact package.
 
 **Upload:** `apps/extension/.output/media-bulk-downloads-<version>-firefox-sources.zip`
-(produced alongside the package by `yarn zip:firefox`).
+(the committed monorepo, made by `yarn zip:sources`, which `yarn zip:all` also runs).
 
 **Build instructions to paste (reviewer reproduces the package):**
 
@@ -289,7 +290,6 @@ Steps
 
 Output
 - Package:  apps/extension/.output/media-bulk-downloads-<version>-firefox.zip
-- Sources:  apps/extension/.output/media-bulk-downloads-<version>-firefox-sources.zip
 The unpacked build is apps/extension/.output/firefox-mv3/ ; its manifest.json matches the
 submitted package. Built with WXT (wxt.dev); no other tooling required.
 ```
@@ -302,19 +302,22 @@ image-heavy page (e.g. a Wikimedia Commons category or a news article), click th
 toolbar icon, and the popup lists every image, video, and audio file found. Use
 the filter bar (kind / format / size), click a tile to preview, and Download to
 save one item or the whole filtered set. Optional extras: the on-page bubble
-(enable in Settings), Deep scan (a bounded auto-scroll button), and "Resolve
-exact originals" (OFF by default — the only setting that contacts a host other
-than the current page, using the id already visible in the page URL).
+(toggle in Settings), Deep scan (a bounded auto-scroll button), and "Resolve
+exact originals" (OFF by default). Listing media makes no requests. The add-on
+contacts media hosts only for things the user starts or turns on: downloads, ZIP,
+conversion, near-duplicate search, Check sizes, stream capture, the folder
+duplicate check, and resolving originals.
 ```
 
 ---
 
 ## 8. Build & upload
 
-WXT packages a store-ready zip per browser (Firefox also emits the sources zip):
+WXT packages a store-ready zip per browser. Make the sources zip after committing:
 
 ```bash
-corepack yarn zip:firefox  # firefox → …-firefox.zip  +  …-firefox-sources.zip
+corepack yarn zip:firefox  # firefox → …-firefox.zip
+corepack yarn zip:sources  # committed monorepo → …-firefox-sources.zip
 corepack yarn zip          # chrome  → …-chrome.zip
 corepack yarn zip:edge     # edge    → …-edge.zip
 corepack yarn zip:all      # all of the above

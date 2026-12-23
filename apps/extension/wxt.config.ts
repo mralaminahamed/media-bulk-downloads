@@ -8,6 +8,7 @@ export default defineConfig({
   imports: false,
   zip: {
     name: 'media-bulk-downloads',
+    zipSources: false,
   },
   manifest: ({ browser }) => ({
     name: 'Media Bulk Downloads',

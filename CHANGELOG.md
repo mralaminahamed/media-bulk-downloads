@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
 ### Added
 - **Skip images that are already in a folder you choose.** Pick a folder under
   Settings → Media, and an image is skipped when an identical file is already
@@ -1037,7 +1039,8 @@ Initial public release.
 - Twitter/X GIF thumbnails served without a path extension are collected as
   downloadable video instead of leaking as a still image.
 
-[Unreleased]: https://github.com/mralaminahamed/media-bulk-downloads/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/mralaminahamed/media-bulk-downloads/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/mralaminahamed/media-bulk-downloads/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/mralaminahamed/media-bulk-downloads/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/mralaminahamed/media-bulk-downloads/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/mralaminahamed/media-bulk-downloads/compare/v1.1.0...v1.2.0
