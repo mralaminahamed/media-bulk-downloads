@@ -19,12 +19,13 @@ into every browser's manifest.
    Produces in `apps/extension/.output/`:
    - `media-bulk-downloads-<version>-chrome.zip`
    - `media-bulk-downloads-<version>-edge.zip`
-   - `media-bulk-downloads-<version>-firefox.zip` **+** `-sources.zip`
+   - `media-bulk-downloads-<version>-firefox.zip` **+** `-firefox-sources.zip`
+     (the committed monorepo via `yarn zip:sources`; run it after committing)
 4. Validate the Firefox build: `corepack yarn lint:firefox` (web-ext, expect 0 errors).
 5. Upload:
    - **Chrome Web Store** → [Developer Dashboard](https://chrome.google.com/webstore/devconsole), the `-chrome.zip`.
    - **Edge Add-ons** → [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge), the `-edge.zip` (same Chromium package family; the CWS copy/justifications apply).
-   - **Firefox (AMO)** → [addons.mozilla.org/developers](https://addons.mozilla.org/developers/), the `-firefox.zip` plus the `-sources.zip` when prompted (AMO requires source for bundled add-ons).
+   - **Firefox (AMO)** → [addons.mozilla.org/developers](https://addons.mozilla.org/developers/), the `-firefox.zip` plus the `-firefox-sources.zip` when prompted (AMO requires source for bundled add-ons).
 6. Tag the release: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
    Keep the tag equal to `package.json`'s `version` (the check release.yml runs
    when enabled — but it is currently disabled, see below).
@@ -99,7 +100,8 @@ Declared in `apps/extension/wxt.config.ts` (manifest function). Keep this list a
 | `storage` | Settings (`storage.sync`) + history (`storage.local`), on-device |
 | `tabs` | Read active tab URL/title to label downloads and open a source URL |
 | `contextMenus` | Right-click actions (download all / this image, favourites) |
-| `offscreen` | Assemble HLS/DASH streams in an offscreen document |
+| `alarms` | Wake the worker to retry a failed download |
+| `offscreen` | Assemble HLS/DASH streams, build ZIPs, convert and compare images, rescan the chosen folder |
 | host `<all_urls>` | Read media on any page; opt-in original-resolution fetches to media CDNs |
 
 Optional (requested at runtime when the feature enables, never at install):

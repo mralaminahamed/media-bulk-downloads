@@ -70,7 +70,7 @@ yarn test           # vitest + coverage
 ```
 
 Zips: `apps/extension/.output/media-bulk-downloads-<version>-<browser>.zip`
-(Firefox also emits `-sources.zip` for AMO). Version from `package.json`. Load
+(`zip:sources` makes the AMO source archive). Version from `package.json`. Load
 unpacked: `apps/extension/.output/chrome-mv3` (or `firefox-mv3`). No `dist/`/`release/`.
 
 ## Manifest & entrypoints

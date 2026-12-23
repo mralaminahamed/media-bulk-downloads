@@ -87,6 +87,7 @@ FILTER, SEARCH, AND DOWNLOAD
 • Bundle the selection into a single ZIP, or copy/export the media URLs as .txt
 • Organize into per-site / per-day / per-kind folders with {host}/{domain}/{date}/{kind} path tokens
 • A download history with one-click re-download, open file, or reveal in folder
+• Skip images that already exist in a folder you choose, even under another name (optional)
 • Favourites: star images, video, or audio to a list that persists across pages
 
 WORKS ON THE SITES YOU USE
@@ -190,9 +191,11 @@ ordinary timer. The alarm only resumes the user's own pending downloads.
 
 ```
 Runs an offscreen document to carry out media assembly that the short-lived
-service worker and the popup cannot hold open on their own — such as capturing a
-standard HLS (.m3u8) video stream by fetching and joining its segments — entirely
-on the user's device. No page content is transmitted.
+service worker and the popup cannot hold open on their own, entirely on the
+user's device: joining the segments of a standard HLS (.m3u8) or DASH stream,
+building a ZIP of the files the user selected, converting images to PNG or JPEG,
+comparing images to find near-duplicates, and rescanning a folder the user chose
+for duplicate checking. No page content is transmitted.
 ```
 
 **notifications (optional)**
@@ -324,7 +327,7 @@ WXT packages a store-ready zip per browser:
 ```bash
 corepack yarn zip          # chrome  → apps/extension/.output/media-bulk-downloads-<version>-chrome.zip
 corepack yarn zip:edge     # edge    → …-edge.zip
-corepack yarn zip:firefox  # firefox → …-firefox.zip (+ a -sources.zip for AMO)
+corepack yarn zip:firefox  # firefox → …-firefox.zip (sources for AMO: yarn zip:sources)
 corepack yarn zip:all      # all of the above
 ```
 

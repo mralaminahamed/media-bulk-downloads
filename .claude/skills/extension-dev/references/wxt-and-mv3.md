@@ -22,7 +22,7 @@ are optional further reading.
   (`chrome.action.setPopup('popup.html')` — else `ERR_FILE_NOT_FOUND`).
 - Commands: `yarn dev` / `dev:firefox`; `yarn build[:firefox|:edge|:safari|:all]`;
   `yarn zip[:…]` → `apps/extension/.output/media-bulk-downloads-<version>-<browser>.zip`
-  (Firefox also `-sources.zip`). Load unpacked: `.output/chrome-mv3`.
+  (AMO sources: `yarn zip:sources`). Load unpacked: `.output/chrome-mv3`.
 
 ## chrome.* APIs used here (+ the gotchas)
 

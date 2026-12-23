@@ -1,7 +1,7 @@
 {
   "name": "@mralaminahamed/media-bulk-downloads",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -44,7 +44,8 @@
     "zip:firefox": "yarn workspace @mbd/extension zip:firefox",
     "zip:edge": "yarn workspace @mbd/extension zip:edge",
     "zip:safari": "yarn workspace @mbd/extension zip:safari",
-    "zip:all": "yarn workspace @mbd/extension zip:all",
+    "zip:all": "yarn workspace @mbd/extension zip:all && yarn zip:sources",
+    "zip:sources": "git archive --format=zip -o apps/extension/.output/media-bulk-downloads-$(node -p \"require('./package.json').version\")-firefox-sources.zip HEAD -- . ':(exclude)docs' ':(exclude)assets' ':(exclude).claude' ':(exclude).github'",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:firefox": "yarn workspace @mbd/extension lint:firefox",
