@@ -7,6 +7,7 @@ import type {
   Downloader, DownloadRecord, Notifier, HeaderRules, HeaderOverride,
   StreamCaptureHost, CaptureRunRequest, CaptureRunResult,
 } from '@mbd/platform';
+import type { RunMediaJob } from './media-job';
 
 function toRecord(d: chrome.downloads.DownloadItem): DownloadRecord {
   return {
@@ -24,12 +25,16 @@ function toRecord(d: chrome.downloads.DownloadItem): DownloadRecord {
 export const chromeDownloader: Downloader = {
   available: true,
   download: (req) =>
-    new Promise((resolve) =>
-      chrome.downloads.download(
-        { url: req.url, filename: req.filename, saveAs: req.saveAs, conflictAction: req.conflictAction },
-        (id) => resolve(chrome.runtime.lastError || id === undefined ? undefined : id),
-      ),
-    ),
+    new Promise((resolve) => {
+      try {
+        chrome.downloads.download(
+          { url: req.url, filename: req.filename, saveAs: req.saveAs, conflictAction: req.conflictAction },
+          (id) => resolve(chrome.runtime.lastError || id === undefined ? undefined : id),
+        );
+      } catch {
+        resolve(undefined); // Firefox throws on a URL or filename it rejects
+      }
+    }),
   search: async (q) => (await chrome.downloads.search({ id: q.id, limit: q.limit })).map(toRecord),
   open: (id) => chrome.downloads.open(id),
   show: (id) => chrome.downloads.show(id),
@@ -102,21 +107,27 @@ export const chromeHeaderRules: HeaderRules = {
 };
 
 const OFFSCREEN_URL = 'offscreen.html';
+let creating: Promise<void> | null = null;
+
+async function createOffscreen(): Promise<void> {
+  if (await chrome.offscreen.hasDocument()) return;
+  try {
+    await chrome.offscreen.createDocument({
+      url: OFFSCREEN_URL,
+      reasons: [chrome.offscreen.Reason.BLOBS],
+      justification: 'Build downloadable files: captured streams, ZIP archives and converted images.',
+    });
+  } catch (e) {
+    if (!(await chrome.offscreen.hasDocument())) throw e;
+  }
+}
+
 export const chromeCaptureHost: StreamCaptureHost = {
   kind: 'offscreen',
   available: true,
-  ensureReady: async () => {
-    if (await chrome.offscreen.hasDocument()) return;
-    try {
-      await chrome.offscreen.createDocument({
-        url: OFFSCREEN_URL,
-        reasons: [chrome.offscreen.Reason.BLOBS],
-        justification: 'Assemble HLS/DASH stream segments into a downloadable video file.',
-      });
-    } catch (e) {
-      if (!(await chrome.offscreen.hasDocument())) throw e;
-    }
-  },
+  // Shared by simultaneous callers: a document exists before its listener does, so
+  // a caller that only checked for it would send its message to nobody.
+  ensureReady: () => (creating ??= createOffscreen().finally(() => { creating = null; })),
   run: async (req: CaptureRunRequest): Promise<CaptureRunResult> => {
     await chromeCaptureHost.ensureReady();
     const result = (await chrome.runtime.sendMessage({
@@ -131,4 +142,9 @@ export const chromeCaptureHost: StreamCaptureHost = {
     })) as CaptureRunResult | undefined;
     return result ?? { ok: false, code: 'unknown' };
   },
+};
+
+export const chromeRunMediaJob: RunMediaJob = async (job) => {
+  await chromeCaptureHost.ensureReady();
+  return chrome.runtime.sendMessage({ type: 'MEDIA_JOB', job });
 };

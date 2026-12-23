@@ -1,7 +1,6 @@
 import type { Mock } from 'vitest';
 import {
   getImageFileSize,
-  fetchImageBytes,
   mapWithConcurrency,
   sendRuntimeMessage,
   copyText,
@@ -76,43 +75,6 @@ describe('utils', () => {
 
       await expect(getImageFileSize('https://cdn.example.com/x.jpg')).resolves.toBe(999);
       expect(global.fetch).toHaveBeenCalledWith('https://cdn.example.com/x.jpg', { method: 'HEAD' });
-    });
-  });
-
-  describe('fetchImageBytes', () => {
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
-    it('returns null WITHOUT calling fetch when the URL targets a blocked host', async () => {
-      global.fetch = vi.fn() as unknown as typeof fetch;
-
-      await expect(fetchImageBytes('http://127.0.0.1/x.jpg')).resolves.toBeNull();
-      expect(global.fetch).not.toHaveBeenCalled();
-    });
-
-    it('returns null WITHOUT calling fetch when the URL targets internal 10.x', async () => {
-      global.fetch = vi.fn() as unknown as typeof fetch;
-
-      await expect(fetchImageBytes('http://10.0.0.1/x.jpg')).resolves.toBeNull();
-      expect(global.fetch).not.toHaveBeenCalled();
-    });
-
-    it('fetches and returns bytes for a normal public https URL', async () => {
-      const buf = new ArrayBuffer(8);
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        arrayBuffer: vi.fn().mockResolvedValue(buf),
-      }) as unknown as typeof fetch;
-
-      await expect(fetchImageBytes('https://cdn.example.com/x.jpg')).resolves.toBe(buf);
-      expect(global.fetch).toHaveBeenCalledWith('https://cdn.example.com/x.jpg', { signal: undefined });
-    });
-
-    it('returns null when the response is not ok', async () => {
-      global.fetch = vi.fn().mockResolvedValue({ ok: false }) as unknown as typeof fetch;
-
-      await expect(fetchImageBytes('https://cdn.example.com/x.jpg')).resolves.toBeNull();
     });
   });
 

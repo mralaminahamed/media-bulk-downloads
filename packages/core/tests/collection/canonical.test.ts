@@ -306,3 +306,17 @@ describe('SrcKeySet', () => {
     expect(added.has(fbA)).toBe(true);
   });
 });
+
+describe('canonicalSrcKey — short params that can be an identity', () => {
+  it('keeps different Google image thumbnails apart', () => {
+    const tbn = (id: string) => `https://encrypted-tbn0.gstatic.com/images?q=tbn:${id}&s`;
+    expect(canonicalSrcKey(tbn('ANd9GcAAA'))).not.toBe(canonicalSrcKey(tbn('ANd9GcBBB')));
+  });
+
+  it('still ignores q, s, w and h when they hold a size or quality', () => {
+    const key = canonicalSrcKey('https://cdn.test/image?id=7');
+    for (const q of ['q=80', 's=96', 'w=640&h=480', 'q=auto', 'h=200px']) {
+      expect(canonicalSrcKey(`https://cdn.test/image?id=7&${q}`)).toBe(key);
+    }
+  });
+});

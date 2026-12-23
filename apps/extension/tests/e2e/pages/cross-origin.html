@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Images on another host, without CORS headers</title></head>
+  <body>
+    <main id="images"></main>
+    <script>
+      // ?files=a.png,b.jpg lists the images; they load from the CDN host on this page's port.
+      for (const file of new URLSearchParams(location.search).get('files').split(',')) {
+        const img = document.createElement('img');
+        img.alt = file;
+        img.width = 100;
+        img.src = `http://cdn.mbd-e2e.com:${location.port}/${file}`;
+        document.getElementById('images').append(img);
+      }
+    </script>
+  </body>
+</html>

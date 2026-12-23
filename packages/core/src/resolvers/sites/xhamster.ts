@@ -99,7 +99,8 @@ export function xhamsterMediaFromHtml(html: string, id?: string | null): MediaCa
     if (!best || qn > best.q) best = { q: qn, url: pinned };
   };
   for (const [q, url] of Object.entries(sources.mp4 ?? {})) consider(url, q);
-  for (const h of sources.standard?.h264 ?? []) consider(h?.url, h?.quality);
+  const h264 = sources.standard?.h264;
+  for (const h of Array.isArray(h264) ? h264 : []) consider(h?.url, h?.quality);
   if (!best) return [];
 
   const vid = id ?? (typeof initials.videoModel?.id === 'string' || typeof initials.videoModel?.id === 'number'

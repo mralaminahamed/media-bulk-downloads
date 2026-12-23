@@ -19,7 +19,7 @@ import { imageUrlsFromElement, galleryLinkCandidate, noscriptImageCandidates, be
 import { canonicalSrcKey } from '@mbd/core/collection/canonical';
 import { readUrlLease } from '@mbd/core/net/url-lease';
 import { structuredDataMedia } from '@mbd/core/collection/structured-data';
-import { resolve, MediaCandidate } from '@mbd/core/resolvers';
+import { attempt, resolve, MediaCandidate } from '@mbd/core/resolvers';
 import { twitterGifCandidate, twitterVideoPending } from '@mbd/core/resolvers/sites/twitter';
 import { instagramPageMedia } from '@mbd/core/resolvers/sites/instagram';
 import { facebookPageMedia } from '@mbd/core/resolvers/sites/facebook';
@@ -901,23 +901,23 @@ export function collectMedia(
 
     if (!heroFirst) collectPreloadImages();
 
-    for (const cand of instagramPageMedia(pageUrl)) {
+    for (const cand of attempt(() => instagramPageMedia(pageUrl))) {
       pushCandidate(cand, cand.url, '', cand.width ?? 0, cand.height ?? 0);
     }
 
-    for (const cand of facebookPageMedia(pageUrl)) {
+    for (const cand of attempt(() => facebookPageMedia(pageUrl))) {
       pushCandidate(cand, cand.url, '', cand.width ?? 0, cand.height ?? 0);
     }
 
-    for (const cand of pinterestPageMedia(pageUrl)) {
+    for (const cand of attempt(() => pinterestPageMedia(pageUrl))) {
       pushCandidate(cand, cand.url, '', cand.width ?? 0, cand.height ?? 0);
     }
 
-    for (const cand of mangadexPageMedia(pageUrl)) {
+    for (const cand of attempt(() => mangadexPageMedia(pageUrl))) {
       pushCandidate(cand, cand.url, '', cand.width ?? 0, cand.height ?? 0);
     }
 
-    for (const cand of shopifyPageMedia(pageUrl)) {
+    for (const cand of attempt(() => shopifyPageMedia(pageUrl))) {
       pushCandidate(cand, cand.url, '', cand.width ?? 0, cand.height ?? 0);
     }
 
@@ -940,127 +940,127 @@ export function collectMedia(
 
     if (/(?:^|\.)coub\.com$/i.test(location.hostname)) {
       const coubJson = document.getElementById('coubPageCoubJson')?.textContent;
-      for (const cand of coubMediaFromJson(coubJson)) {
+      for (const cand of attempt(() => coubMediaFromJson(coubJson))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)fanbox\.cc$/i.test(location.hostname)) {
-      for (const cand of fanboxPageMedia(pageUrl)) {
+      for (const cand of attempt(() => fanboxPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)tiktok\.com$/i.test(location.hostname)) {
-      for (const cand of tiktokPageMedia()) {
+      for (const cand of attempt(() => tiktokPageMedia())) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)patreon\.com$/i.test(location.hostname)) {
-      for (const cand of patreonPageMedia(pageUrl)) {
+      for (const cand of attempt(() => patreonPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)erome\.com$/i.test(location.hostname)) {
-      for (const cand of eromePageMedia(pageUrl)) {
+      for (const cand of attempt(() => eromePageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)imgchest\.com$/i.test(location.hostname)) {
-      for (const cand of imgchestPageMedia(pageUrl)) {
+      for (const cand of attempt(() => imgchestPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)(?:kemono|coomer)\.(?:cr|su|st|party)$/i.test(location.hostname)) {
-      for (const cand of kemonoPageMedia(pageUrl)) {
+      for (const cand of attempt(() => kemonoPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)fapello\.(?:com|su)$/i.test(location.hostname)) {
-      for (const cand of fapelloPageMedia(pageUrl)) {
+      for (const cand of attempt(() => fapelloPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (CHEVERETO_HOST_RE.test(location.hostname)) {
-      for (const cand of cheveretoPageMedia(pageUrl)) {
+      for (const cand of attempt(() => cheveretoPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)imgur\.(?:com|io)$/i.test(location.hostname)) {
-      for (const cand of imgurPageMedia()) {
+      for (const cand of attempt(() => imgurPageMedia())) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)tenor\.com$/i.test(location.hostname)) {
-      for (const cand of tenorPageMedia(pageUrl)) {
+      for (const cand of attempt(() => tenorPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)pexels\.com$/i.test(location.hostname)) {
-      for (const cand of pexelsPageMedia(pageUrl)) {
+      for (const cand of attempt(() => pexelsPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)xvideos[0-9]*\.com$/i.test(location.hostname)) {
-      for (const cand of xvideosPageMedia(pageUrl)) {
+      for (const cand of attempt(() => xvideosPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)xhamster[0-9]*\.(?:com|desi|one)$/i.test(location.hostname)) {
-      for (const cand of xhamsterPageMedia(pageUrl)) {
+      for (const cand of attempt(() => xhamsterPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)pornhub\.com$/i.test(location.hostname)) {
-      for (const cand of pornhubPageMedia(pageUrl)) {
+      for (const cand of attempt(() => pornhubPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)lensdump\.com$/i.test(location.hostname)) {
-      for (const cand of lensdumpPageMedia(pageUrl)) {
+      for (const cand of attempt(() => lensdumpPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)motherless\.com$/i.test(location.hostname)) {
-      for (const cand of motherlessPageMedia(pageUrl)) {
+      for (const cand of attempt(() => motherlessPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (isImageHost(location.hostname)) {
-      for (const cand of imagehostsPageMedia(pageUrl)) {
+      for (const cand of attempt(() => imagehostsPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)imgpile\.com$/i.test(location.hostname)) {
-      for (const cand of imgpilePageMedia(pageUrl)) {
+      for (const cand of attempt(() => imgpilePageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)(?:snootbooru\.com|bcbnsfw\.space)$/i.test(location.hostname)) {
-      for (const cand of szurubooruPageMedia(pageUrl)) {
+      for (const cand of attempt(() => szurubooruPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }
 
     if (/(?:^|\.)ok\.ru$/i.test(location.hostname)) {
-      for (const cand of okruPageMedia(pageUrl)) {
+      for (const cand of attempt(() => okruPageMedia(pageUrl))) {
         pushCandidate(cand, cand.url, '', 0, 0);
       }
     }

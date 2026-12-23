@@ -46,3 +46,21 @@ describe('resolveOriginalsBatch authed gate', () => {
     expect(spy.mock.calls.length).toBeLessThan(8);
   });
 });
+
+describe('resolveOriginalsBatch: Twitch clips', () => {
+  it('asks for each clip separately although every request goes to the same URL', async () => {
+    const fetchClip = vi.fn(async (_url: string, init?: RequestInit) => {
+      const { slug } = JSON.parse(String(init?.body)).variables;
+      return new Response(JSON.stringify({ data: { clip: {
+        playbackAccessToken: { signature: 's', value: 't' },
+        videoQualities: [{ quality: '1080', sourceURL: `https://production.assets.clips.twitchcdn.net/${slug}.mp4` }],
+      } } }));
+    });
+    const out = await resolveOriginalsBatch(
+      [{ src: 'a', hint: { platform: 'twitch', id: 'ClipOne' } }, { src: 'b', hint: { platform: 'twitch', id: 'ClipTwo' } }],
+      { fetch: fetchClip as unknown as typeof fetch },
+    );
+    expect(out.a.url).toContain('/ClipOne.mp4');
+    expect(out.b.url).toContain('/ClipTwo.mp4');
+  });
+});

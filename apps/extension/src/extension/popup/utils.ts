@@ -1,3 +1,4 @@
+import type { ChromeMessage } from '@mbd/core/types';
 import { isSafeCaptureUrl } from '@mbd/core/download/stream/ssrf-guard';
 
 /**
@@ -24,26 +25,6 @@ export async function getImageFileSize(url: string): Promise<number> {
 }
 
 /**
- * Fetches a remote image's raw bytes. Like getImageFileSize, this runs from the
- * popup (an extension-origin page), so host_permissions bypass page CORS. Returns
- * null on any failure or abort — callers skip that item rather than fail the batch.
- * Used by the perceptual-hash near-duplicate pass (#198) to feed bytes to its worker.
- *
- * Same SSRF exposure as getImageFileSize: `url` is page-controlled, so refuse a
- * disallowed host before ever calling fetch.
- */
-export async function fetchImageBytes(url: string, signal?: AbortSignal): Promise<ArrayBuffer | null> {
-    if (!isSafeCaptureUrl(url)) return null;
-    try {
-        const response = await fetch(url, { signal });
-        if (!response.ok) return null;
-        return await response.arrayBuffer();
-    } catch {
-        return null;
-    }
-}
-
-/**
  * Fire-and-forget runtime message: reads any rejection so a momentarily-asleep
  * background worker doesn't surface an "Unchecked runtime.lastError" in the console.
  * Use for messages whose response we don't consume.
@@ -59,6 +40,20 @@ export function sendRuntimeMessage(message: unknown): void {
     } catch {
         /* fire-and-forget: no receiver, or a surface without chrome.runtime */
     }
+}
+
+/** Send a message and wait for the reply; undefined when none came. */
+export function askBackground<R>(message: ChromeMessage): Promise<R | undefined> {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(message, (response?: R) => {
+        void chrome.runtime.lastError;
+        resolve(response);
+      });
+    } catch {
+      resolve(undefined);
+    }
+  });
 }
 
 /** Copy text to the clipboard; returns whether it succeeded. */

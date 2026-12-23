@@ -8,10 +8,8 @@ import {
   ListVariantsResult,
   DownloadState,
 } from '@mbd/core/types';
-import { filterImagesBySettings, filterExcluded } from '@mbd/core/collection/filters';
 import { textToBase64 } from '@mbd/core/download/base64';
-import { buildMediaSidecar, serializeSidecar } from '@mbd/core/download/metadata-sidecar';
-import { recordDownloads, removeEntry, clearHistory, restoreHistory, loadHistory, srcsStillOnDisk, diskState } from '@mbd/storage/history';
+import { removeEntry, clearHistory, restoreHistory, loadHistory, srcsStillOnDisk, diskState } from '@mbd/storage/history';
 import { addFavourite, removeFavourite, clearFavourites, restoreFavourites } from '@mbd/storage/favourites';
 import { addExcluded, removeExcluded, clearExcluded, restoreExcluded } from '@mbd/storage/excluded';
 import { clearFolder } from '@mbd/storage/folder-index';
@@ -29,18 +27,17 @@ import {
   clearDoneQueue, retryAllFailedQueue, openQueueItem, forgetFolderMatches,
 } from '@/extension/background/download/download-queue';
 import { applyRescan } from '@/extension/background/download/folder-check';
-import { enqueueMedia } from '@/extension/background/download/enqueue-media';
-import { scheduleSidecar } from '@/extension/background/download/sidecar-writer';
+import { downloadConverted, downloadZip, queueImages, relayProgress } from '@/extension/background/download/media-files';
 import { platform } from '@/extension/platform';
 import { ackDownloadAlerts } from '@/extension/background/badge';
 import type { QueueState } from '@mbd/storage/download-queue';
-import { currentSettings, excludedCache, settingsReady, excludedReady, writeSettingsPatch } from '@/extension/background/state';
+import { currentSettings, settingsReady, excludedReady, writeSettingsPatch } from '@/extension/background/state';
 import { storeSniffedMedia, snifferByTab, resolveOriginalsBatch } from '@/extension/background/sniffer-store';
 import { captureStreamToFile, captureRunTabs } from '@/extension/background/download/capture';
 
 /** Response callback shape for the background message router. */
 export type SendResponse = (
-  response: DownloadResponse | ResolveOriginalsResponse | ProbeMediaMetaResponse | string[] | CaptureStreamResponse | QueueState | SettingsData | ListVariantsResult | DownloadState[],
+  response: DownloadResponse | ResolveOriginalsResponse | ProbeMediaMetaResponse | string[] | CaptureStreamResponse | QueueState | SettingsData | ListVariantsResult | DownloadState[] | string | null,
 ) => void;
 
 /** Push the current settings to every tab's content script so the on-page bubble
@@ -78,12 +75,19 @@ const PROBE_CAP = 400;
 const PROBE_CONCURRENCY = 6;
 const PROBE_TIMEOUT_MS = 10_000;
 
-/** Popup status for a queued batch, including any skipped-as-duplicate count. */
-function queuedSkipMessage(queued: number, skipped: number): string {
-  if (queued === 0) return skipped > 0 ? `Nothing new — ${skipped} already saved.` : 'No files to download.';
-  const s = queued === 1 ? '' : 's';
-  const tail = skipped > 0 ? ` (${skipped} skipped — already saved)` : '';
-  return `Queued ${queued} download${s}${tail}.`;
+/** Run a file-building job, relaying its progress to the tab that asked for it. */
+function runForSender(
+  runId: string, sender: chrome.runtime.MessageSender, job: () => Promise<DownloadResponse>, respond: SendResponse,
+): true {
+  if (sender.tab?.id != null) captureRunTabs.set(runId, sender.tab.id);
+  void Promise.all([settingsReady, excludedReady])
+    .then(job)
+    .catch((e): DownloadResponse => ({ status: 'error', message: `Download failed: ${e instanceof Error ? e.message : 'unknown error'}` }))
+    .then((response) => {
+      captureRunTabs.delete(runId);
+      respond(response);
+    });
+  return true;
 }
 
 type MessageRouter = {
@@ -100,21 +104,12 @@ export const messageRouter: MessageRouter = {
   },
 
   DOWNLOAD_IMAGES: (message, _sender, respond) => {
-    const { images, sourcePage } = message;
-    void Promise.all([settingsReady, excludedReady]).then(async () => {
-      try {
-        const eligible = message.explicit
-          ? images
-          : filterExcluded(filterImagesBySettings(images, currentSettings), excludedCache);
-
-        const { queued, skipped } = await enqueueMedia(eligible, sourcePage, {
-          skipDuplicates: !message.explicit && currentSettings.skipDuplicateDownloads,
-        });
-        respond({ status: 'success', message: queuedSkipMessage(queued, skipped) });
-      } catch (e) {
-        respond({ status: 'error', message: `Queue failed: ${e instanceof Error ? e.message : 'unknown error'}` });
-      }
-    });
+    void Promise.all([settingsReady, excludedReady])
+      .then(() => queueImages(message.images, message.sourcePage, message.explicit))
+      .then(
+        (status) => respond({ status: 'success', message: status }),
+        (e) => respond({ status: 'error', message: `Queue failed: ${e instanceof Error ? e.message : 'unknown error'}` }),
+      );
     return true;
   },
   QUEUE_PAUSE: (_message, _sender, respond) => {
@@ -147,19 +142,13 @@ export const messageRouter: MessageRouter = {
     return true;
   },
 
-  DOWNLOAD_ZIP: (message, _sender, respond) => {
-    const { b64, filename } = message;
-    void settingsReady.then(async () => {
-      const url = `data:application/zip;base64,${b64}`;
-      const downloadId = await platform.downloader.download(
-        { url, filename, saveAs: currentSettings.saveAs, conflictAction: 'uniquify' },
-      );
-      if (downloadId === undefined) {
-        respond({ status: 'error', message: `Couldn't save ${filename}.` });
-      } else {
-        respond({ status: 'success', message: `Saved ${filename}.` });
-      }
-    });
+  DOWNLOAD_ZIP: (message, sender, respond) => runForSender(message.runId, sender, () => downloadZip(message), respond),
+
+  DOWNLOAD_CONVERTED: (message, sender, respond) =>
+    runForSender(message.runId, sender, () => downloadConverted(message), respond),
+
+  HASH_IMAGE: (message, _sender, respond) => {
+    void platform.runMediaJob({ kind: 'hash', src: message.src }).catch(() => null).then(respond);
     return true;
   },
 
@@ -168,37 +157,6 @@ export const messageRouter: MessageRouter = {
     void settingsReady.then(() => {
       const url = `data:${mime};base64,${textToBase64(text)}`;
       void platform.downloader.download({ url, filename, saveAs: currentSettings.saveAs, conflictAction: 'uniquify' });
-    });
-  },
-
-  DOWNLOAD_BYTES: (message) => {
-    const { filename, b64, mime, source } = message;
-    void settingsReady.then(async () => {
-      const url = `data:${mime};base64,${b64}`;
-      const sidecarJson = currentSettings.metadataSidecar && source
-        ? serializeSidecar(buildMediaSidecar(
-            { src: source.src, alt: source.alt ?? '', width: source.width ?? 0, height: source.height ?? 0, type: source.type, kind: source.kind, ext: source.ext, fileSize: source.fileSize },
-            { url: source.sourcePageUrl, title: source.sourcePageTitle },
-            new Date().toISOString(),
-          ))
-        : undefined;
-      const downloadId = await platform.downloader.download(
-        { url, filename, saveAs: currentSettings.saveAs, conflictAction: 'uniquify' },
-      );
-      if (downloadId === undefined) return;
-      if (sidecarJson) scheduleSidecar(downloadId, filename, sidecarJson);
-      if (!source) return;
-      void recordDownloads([{
-        src: source.src,
-        filename: filename.split('/').pop() ?? filename,
-        kind: source.kind,
-        type: source.type,
-        thumbnailSrc: source.thumbnailSrc ?? source.src,
-        sourcePageUrl: source.sourcePageUrl,
-        sourcePageTitle: source.sourcePageTitle,
-        time: Date.now(),
-        downloadId,
-      }]);
     });
   },
 
@@ -272,7 +230,12 @@ export const messageRouter: MessageRouter = {
 
   CLEAR_HISTORY: () => { void clearHistory(); },
   REMOVE_HISTORY_ENTRY: (message) => { void removeEntry(message.src); },
-  ADD_FAVOURITE: (message) => { void addFavourite(message.entry); },
+  ADD_FAVOURITE: (message, _sender, respond) => {
+    void addFavourite(message.entry).then((kept) => respond(kept
+      ? { status: 'success', message: 'Added to favourites.' }
+      : { status: 'error', message: 'Couldn’t add this favourite: not enough storage space for it.' }));
+    return true;
+  },
   REMOVE_FAVOURITE: (message) => { void removeFavourite(message.src); },
   CLEAR_FAVOURITES: () => { void clearFavourites(); },
   ADD_EXCLUDED: (message) => { void addExcluded(message.entry); },
@@ -359,12 +322,5 @@ export const messageRouter: MessageRouter = {
     return true;
   },
 
-  CAPTURE_PROGRESS: (message) => {
-    const tabId = captureRunTabs.get(message.runId);
-    if (tabId != null) {
-      void chrome.tabs.sendMessage(tabId, message).catch(() => {
-        /* tab closed / no receiver */
-      });
-    }
-  },
+  CAPTURE_PROGRESS: (message) => relayProgress(message),
 };

@@ -23,11 +23,13 @@ function serialize<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Resolves to whether the write persisted (see durableSet). */
+/** Resolves to whether the favourite is stored: false when the write failed (see
+ *  durableSet) or the entry alone was too large to keep. */
 export async function addFavourite(entry: FavouriteEntry): Promise<boolean> {
   return serialize(async () => {
     const merged = mergeFavourites(await loadFavourites(), [entry]);
-    return durableSet(FAVOURITES_KEY, merged);
+    const kept = merged.some((e) => canonicalSrcKey(e.src) === canonicalSrcKey(entry.src));
+    return (await durableSet(FAVOURITES_KEY, merged)) && kept;
   });
 }
 

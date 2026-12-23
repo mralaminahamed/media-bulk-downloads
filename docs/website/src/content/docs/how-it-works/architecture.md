@@ -5,7 +5,8 @@ description: "The monorepo layout, the MV3 surfaces (service worker, content scr
 
 The extension is a cross-browser (Chrome, Firefox 140+, Edge, Safari) Manifest V3 app. Its surfaces talk over `chrome.runtime` / `chrome.tabs` messages: a background service worker, an isolated
 content script per tab, the popup, and the in-page bubble. Three kinds of helper surface back them: six MAIN-world media sniffers (x/ig/fb/pinterest/mangadex response sniffers plus a shared HLS/DASH URL
-sniffer) and an offscreen document that assembles captured streams.
+sniffer) and an offscreen document that assembles captured streams, ZIP archives and
+converted images.
 
 ## Workspace layout
 
@@ -51,7 +52,7 @@ flowchart TB
     BUB["Bubble: React in Shadow DOM (bubble/)"]
   end
 
-  OFF["Offscreen document: HLS/DASH capture"]
+  OFF["Offscreen document: HLS/DASH capture, ZIP, convert, hash"]
 
   APP1 -- GET_IMAGES --> CS
   APP1 -- DEEP_SCAN / DEEP_SCAN_ABORT --> CS
@@ -138,9 +139,11 @@ The bubble mounts the same shared `App.tsx` as the popup (see
 | `LIST_VARIANTS`                 | popup → background                              | `{ type, manifestUrl, engine: 'hls'\|'dash' }`                           | `{ ok: true, variants: StreamVariant[] } \| { ok: false, code }`, parses the master manifest for the per-stream quality picker                                         |
 | **Downloads**                   |                                                 |                                                                          |                                                                                                                                                                                |
 | `DOWNLOAD_IMAGES`               | popup / bubble → background                     | `{ type, images, sourcePage?, explicit? }`                               | `{ status, message }`                                                                                                                                                          |
-| `DOWNLOAD_ZIP`                  | popup / bubble → background                     | `{ type, b64, filename }`                                                | `{ status, message }`                                                                                                                                                          |
+| `DOWNLOAD_ZIP` | popup / bubble → background | `{ type, runId, images, settings, sourcePage? }` | `{ status, message }` once the archive is handed to the browser |
 | `DOWNLOAD_TEXT`                 | popup / bubble → background                     | `{ type, filename, text, mime }`                                         |, (fire-and-forget)                                                                                                                                                            |
-| `DOWNLOAD_BYTES`                | popup / bubble → background                     | `{ type, filename, b64, mime, source? }`                                 |, (fire-and-forget; records history when `source` is present)                                                                                                                  |
+| `DOWNLOAD_CONVERTED` | popup / bubble → background | `{ type, runId, images, target, settings, sourcePage? }` | `{ status, message }` once every image is handled |
+| `HASH_IMAGE` | popup / bubble → background | `{ type, src }` | the perceptual hash, or `null` |
+| `MEDIA_JOB` | background → offscreen document | `{ type, job }` (`zip`, `convert` or `hash`) | the job's result, or `null` when it failed |
 | `OPEN_DOWNLOAD_FILE`            | popup / bubble (HistoryPanel) → background      | `{ type, downloadId }`                                                   |, (fire-and-forget; `chrome.downloads.open`)                                                                                                                                   |
 | `SHOW_DOWNLOAD`                 | popup / bubble (HistoryPanel) → background      | `{ type, downloadId }`                                                   |, (fire-and-forget; `chrome.downloads.show`)                                                                                                                                   |
 | `GET_DOWNLOADED_SRCS`           | popup / bubble → background                     | `{ type }`                                                               | `string[]` (srcs still present on disk)                                                                                                                                        |
@@ -159,7 +162,7 @@ The bubble mounts the same shared `App.tsx` as the popup (see
 | `CLEAR_HISTORY`                 | popup / bubble (HistoryPanel) → background      | `{ type }`                                                               |,                                                                                                                                                                              |
 | `REMOVE_HISTORY_ENTRY`          | popup / bubble (HistoryPanel) → background      | `{ type, src }`                                                          |,                                                                                                                                                                              |
 | **Favourites**                  |                                                 |                                                                          |                                                                                                                                                                                |
-| `ADD_FAVOURITE`                 | popup / bubble → background                     | `{ type, entry: FavouriteEntry }`                                        |,                                                                                                                                                                              |
+| `ADD_FAVOURITE`                 | popup / bubble → background                     | `{ type, entry: FavouriteEntry }`                                        | `{ status, message }`; `error` when it couldn't be stored |
 | `REMOVE_FAVOURITE`              | popup / bubble → background                     | `{ type, src }`                                                          |,                                                                                                                                                                              |
 | `CLEAR_FAVOURITES`              | popup / bubble (FavouritesPanel) → background   | `{ type }`                                                               |,                                                                                                                                                                              |
 | **Excluded**                    |                                                 |                                                                          |                                                                                                                                                                                |

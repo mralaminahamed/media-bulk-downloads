@@ -68,7 +68,10 @@ const App: React.FC<AppProps> = ({
     return { url: tab?.url ?? '', title: tab?.title };
   };
 
-  const { favouriteSrcs, handleToggleFavourite } = useFavourites(currentSourcePage);
+  const { favouriteSrcs, handleToggleFavourite } = useFavourites(
+    currentSourcePage,
+    (status) => setState((prev) => ({ ...prev, status })),
+  );
 
   const { settings, handleSettingsChange } = useSettings();
   const perHost = usePerHostSettings(currentSourcePage, settings);
@@ -440,6 +443,16 @@ const App: React.FC<AppProps> = ({
         <StreamHandoff key={`${streamRefusal.item.src}:${streamRefusal.code}`} refusal={streamRefusal} onDismiss={() => setStreamRefusal(null)} />
       )}
 
+      {hasImages && !state.isLoading && (progress || state.status) && (
+        <div className="mbd:border-t hairline mbd:bg-(--panel) mbd:px-4 mbd:py-2">
+          {progress ? (
+            <ProgressBar label={progress.label} done={progress.done} total={progress.total} />
+          ) : (
+            <p role="status" className="num mbd:text-[11px] mbd:text-(--ink-2)">{state.status}</p>
+          )}
+        </div>
+      )}
+
       {hasImages && !state.isLoading && (
         <footer className="mbd:flex mbd:items-center mbd:justify-between mbd:gap-3 mbd:border-t hairline mbd:bg-(--panel) mbd:px-4 mbd:py-2.5">
           <div className="mbd:flex mbd:min-w-0 mbd:flex-1 mbd:items-center mbd:gap-2">
@@ -453,20 +466,8 @@ const App: React.FC<AppProps> = ({
                 ariaLabel={allShownSelected ? 'Clear selection' : 'Select all shown'}
               />
             )}
-            {progress ? (
-              <ProgressBar label={progress.label} done={progress.done} total={progress.total} />
-            ) : (
             <p className="num mbd:min-w-0 mbd:truncate mbd:text-[11px] mbd:text-(--ink-2)">
-              {state.status ? (
-                <>
-                  {state.status}
-                  {selectedCount > 0 && (
-                    <button onClick={handleClearSelection} className="mbd:ml-1.5 mbd:text-(--ink-3) mbd:underline-offset-2 mbd:hover:text-(--ink) mbd:hover:underline">
-                      Clear
-                    </button>
-                  )}
-                </>
-              ) : selectedCount > 0 ? (
+              {selectedCount > 0 ? (
                 <>
                   <span className="mbd:text-(--ink)">{selectedCount}</span> selected
                   <button onClick={handleClearSelection} className="mbd:ml-1.5 mbd:text-(--ink-3) mbd:underline-offset-2 mbd:hover:text-(--ink) mbd:hover:underline">
@@ -490,7 +491,6 @@ const App: React.FC<AppProps> = ({
                 </>
               )}
             </p>
-            )}
           </div>
           {pendingVideoCount > 0 && (
             <button

@@ -306,3 +306,26 @@ describe('imageUrlsFromElement — srcset width descriptors', () => {
     for (const c of imageUrlsFromElement(img)) expect(c.width).toBeUndefined();
   });
 });
+
+describe('imageUrlsFromElement — srcset sizes that differ only by query', () => {
+  const first = (html: string): string => {
+    document.body.innerHTML = html;
+    return imageUrlsFromElement(document.querySelector('img')!)[0].url;
+  };
+
+  it('puts the largest size before the small painted one', () => {
+    expect(first('<img src="/a.jpg?width=320" srcset="/a.jpg?width=320 320w, /a.jpg?width=2048 2048w">')).toBe('/a.jpg?width=2048');
+    expect(first('<img src="/a.jpg?width=100" srcset="/a.jpg?width=320 320w, /a.jpg?width=2048 2048w">')).toBe('/a.jpg?width=2048');
+    expect(first('<img src="/a.jpg?s=1" srcset="/a.jpg?s=1 1x, /a.jpg?s=2 2x">')).toBe('/a.jpg?s=2');
+  });
+
+  it('reads the sizes on the <source> elements of the same <picture>', () => {
+    expect(first('<picture><source srcset="/a.jpg?width=1600 1600w"><img src="/a.jpg?width=320"></picture>')).toBe('/a.jpg?width=1600');
+  });
+
+  it('leaves the painted image first when it may be the original', () => {
+    expect(first('<img src="/a.jpg" srcset="/a.jpg?w=300 300w, /a.jpg?w=1024 1024w">')).toBe('/a.jpg');
+    expect(first('<img src="/a.jpg?v=3" srcset="/a.jpg?v=3&width=800 800w">')).toBe('/a.jpg?v=3');
+    expect(first('<img src="/a.jpg?width=4000" srcset="/a.jpg?width=800 800w">')).toBe('/a.jpg?width=4000');
+  });
+});

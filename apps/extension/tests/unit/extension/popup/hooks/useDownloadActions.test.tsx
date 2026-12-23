@@ -2,19 +2,7 @@ import type { Mock } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { AppState, ImageInfo, SettingsData } from '@mbd/core/types';
 import { DEFAULT_SETTINGS } from '@mbd/storage/settings';
-import { convertImage } from '@mbd/core/download/convert/convert';
-import { sendRuntimeMessage } from '@/extension/popup/utils';
 import { useDownloadActions } from '@/extension/popup/hooks/useDownloadActions';
-
-vi.mock('@mbd/core/download/convert/convert', async () => ({
-  ...(await vi.importActual<typeof import('@mbd/core/download/convert/convert')>('@mbd/core/download/convert/convert')),
-  convertImage: vi.fn(),
-}));
-
-vi.mock('@/extension/popup/utils', async () => {
-  const actual = await vi.importActual<typeof import('@/extension/popup/utils')>('@/extension/popup/utils');
-  return { ...actual, sendRuntimeMessage: vi.fn(actual.sendRuntimeMessage) };
-});
 
 const image = (over: Partial<ImageInfo>): ImageInfo => ({
   src: 'test.jpg', alt: 'Test', width: 100, height: 100, type: 'jpeg', fileSize: 1024, isBase64: false, kind: 'image', ...over,
@@ -36,71 +24,47 @@ function harness(settingsPatch: Partial<SettingsData> = {}) {
       currentSourcePage: async () => ({ url: 'https://example.com/page' }),
     }),
   );
-  return { view, getState: () => state };
+  return { view, setProgress, getState: () => state };
 }
 
-describe('useDownloadActions — convertAndDownload send routing (audit 2026-07-15, bug #2)', () => {
-  beforeEach(() => {
-    (convertImage as Mock).mockReset();
-    (sendRuntimeMessage as Mock).mockClear();
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['x']) }) as unknown as typeof fetch;
-  });
+type Reply = (response?: unknown) => void;
+const sendMessage = () => vi.mocked(chrome.runtime.sendMessage) as unknown as Mock;
 
-  it('routes the passthrough batch and the per-item DOWNLOAD_BYTES send through sendRuntimeMessage', async () => {
-    (convertImage as Mock).mockResolvedValue({ bytes: new Uint8Array([1, 2, 3]), ext: 'png', mime: 'image/png' });
-    const { view } = harness({ convertImagesTo: 'png' });
+describe('useDownloadActions — files built by the background', () => {
+  beforeEach(() => { sendMessage().mockReset(); });
 
-    const convertible = image({ src: 'https://cdn.example.com/a.jpg', type: 'jpeg' });
-    const passthrough = image({ src: 'icon.svg', type: 'svg' });
+  it('sends the images and effective settings, mirrors progress, and shows the answer', async () => {
+    const { view, setProgress, getState } = harness({ convertImagesTo: 'png', fileNamePrefix: 'site-' });
+    let reply: Reply = () => {};
+    sendMessage().mockImplementation((_m, cb) => { reply = cb; });
+    const photo = image({ src: 'https://cdn.example.com/a.jpg' });
 
-    await act(async () => {
-      await view.result.current.handleDownload([convertible, passthrough]);
+    const run = view.result.current.handleDownload([photo]);
+    await vi.waitFor(() => expect(sendMessage()).toHaveBeenCalled());
+    const message = sendMessage().mock.calls[0][0];
+    expect(message).toMatchObject({
+      type: 'DOWNLOAD_CONVERTED', target: 'png', images: [photo],
+      settings: { fileNamePrefix: 'site-' }, sourcePage: { url: 'https://example.com/page' },
     });
 
-    expect(sendRuntimeMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'DOWNLOAD_IMAGES', images: [passthrough] }),
-    );
-    expect(sendRuntimeMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'DOWNLOAD_BYTES', mime: 'image/png' }),
-    );
+    const listener = vi.mocked(chrome.runtime.onMessage.addListener).mock.lastCall![0] as (m: unknown) => void;
+    listener({ type: 'CAPTURE_PROGRESS', runId: 'another job', done: 9, total: 9 });
+    listener({ type: 'CAPTURE_PROGRESS', runId: message.runId, done: 1, total: 2 });
+    expect(setProgress).toHaveBeenLastCalledWith({ label: 'Converting', done: 1, total: 2 });
+
+    await act(async () => { reply({ status: 'success', message: 'Converted 1 image to PNG.' }); await run; });
+    expect(setProgress).toHaveBeenLastCalledWith(null);
+    expect(getState().status).toBe('Converted 1 image to PNG.');
   });
 
-  it('routes the failed-conversion fallback batch through sendRuntimeMessage', async () => {
-    (convertImage as Mock).mockResolvedValue(null);
-    const { view } = harness({ convertImagesTo: 'png' });
-    const broken = image({ src: 'https://cdn.example.com/broken.jpg', type: 'jpeg' });
-
-    await act(async () => {
-      await view.result.current.handleDownload([broken]);
-    });
-
-    expect(sendRuntimeMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'DOWNLOAD_IMAGES', images: [broken] }),
-    );
-  });
-
-  it("surfaces an SSRF-blocked item as 'N blocked' in the final status instead of leaving it uncounted", async () => {
-    (convertImage as Mock).mockResolvedValue({ bytes: new Uint8Array([1]), ext: 'png', mime: 'image/png' });
-    const { view, getState } = harness({ convertImagesTo: 'png' });
-    const blocked = image({ src: 'http://169.254.169.254/latest/meta-data/', type: 'jpeg' });
-
-    await act(async () => {
-      await view.result.current.handleDownload([blocked]);
-    });
-
-    expect(getState().status).toBe('Converted 0 images to PNG. 1 blocked.');
-  });
-
-  it('counts a blocked item separately from a converted success without double-counting', async () => {
-    (convertImage as Mock).mockResolvedValue({ bytes: new Uint8Array([1]), ext: 'png', mime: 'image/png' });
-    const { view, getState } = harness({ convertImagesTo: 'png' });
-    const ok = image({ src: 'https://cdn.example.com/ok.jpg', type: 'jpeg' });
-    const blocked = image({ src: 'http://169.254.169.254/latest/meta-data/', type: 'jpeg' });
-
-    await act(async () => {
-      await view.result.current.handleDownload([ok, blocked]);
-    });
-
-    expect(getState().status).toBe('Converted 1 image to PNG. 1 blocked.');
+  it.each([
+    ['no answer', (_m: unknown, cb: Reply) => cb(undefined)],
+    ['a message Chrome refuses to send', () => { throw new Error('Message length exceeded maximum allowed length.'); }],
+  ])('ends the progress bar and says so on %s', async (_name, implementation) => {
+    const { view, setProgress, getState } = harness();
+    sendMessage().mockImplementation(implementation);
+    await act(async () => { await view.result.current.handleDownloadZip([image({})]); });
+    expect(setProgress).toHaveBeenLastCalledWith(null);
+    expect(getState().status).toMatch(/didn’t answer/);
   });
 });

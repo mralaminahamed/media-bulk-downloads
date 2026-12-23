@@ -431,6 +431,13 @@ Corrected:
   [the collection pipeline](/media-bulk-downloads/how-it-works/collection-pipeline/#signed-url-leases). The `declarativeNetRequest` referer machinery is kept
   for CDNs where hotlink blocking is actually demonstrated, but it does nothing for FB/IG.
 
+- 🔧 **Same-looking URLs that are different files (2026-12-23)**: found by a code audit and reproduced with unit tests, not live-probed. Google image thumbnails
+  (`gstatic.com/images?q=tbn:…`) collapsed into one, because `q`, `s`, `w` and `h` were always dropped as sizes; they are now dropped only when they hold a size or
+  quality. A `srcset` whose sizes differ only by query kept the small painted size; it now keeps the largest. Several Twitch clips in one pass all resolved to the
+  first, because their identical GraphQL URL was memoized without the body.
+- 🔧 **Facebook (2026-12-23)**: on an opened photo, avatars and other linked images no longer take that photo's identity. Same audit, not live-probed.
+- 🔧 **Broken page data (2026-12-23)**: a site reader that throws (seen with TikTok, xHamster and Anime-Pictures data) is skipped instead of ending the whole scan.
+
 Reverted:
 
 - ↩︎ **Tumblr** `*.media.tumblr.com`, the `/sWxH/` → `/s1280x1920/` rule was **removed**:

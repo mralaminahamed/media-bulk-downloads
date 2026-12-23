@@ -3,6 +3,7 @@
  * attributes, best-srcset, <noscript> fallbacks, and <a href> gallery links.
  * Returns raw (unresolved) URL strings; collect.ts resolves/upgrades/dedups.
  */
+import { canonicalSrcKey } from '@mbd/core/collection/canonical';
 import { looksLikeMediaUrl, splitSrcsetCandidates } from '@mbd/core/collection/imageUrl';
 
 export interface UrlCandidate {
@@ -64,6 +65,36 @@ function widthOf(entry: string): number | undefined {
   return Number.isFinite(w) && w > 0 ? w : undefined;
 }
 
+/**
+ * The largest srcset rendition when it is the painted URL's own file at a bigger
+ * size (`a.jpg?width=2048` for `a.jpg?width=320`). The two share one identity, so
+ * whichever is collected first wins. Undefined when the painted URL may itself be
+ * the larger file.
+ */
+function largerRendition(el: Element, painted: string): UrlCandidate | undefined {
+  const holders = el.parentElement?.tagName === 'PICTURE'
+    ? [...el.parentElement.querySelectorAll('source'), el]
+    : [el];
+  const entries = holders
+    .flatMap((h) => LAZY_SRCSET_ATTRS.map((attr) => h.getAttribute(attr)))
+    .flatMap((ss) => (ss ? splitSrcsetCandidates(ss) : []));
+  const best = bestSrcsetFrom(entries);
+  if (!best || best === painted) return undefined;
+
+  const abs = (url: string): string => {
+    try { return new URL(url, el.baseURI).href; } catch { return url; }
+  };
+  const from = abs(painted);
+  if (from === abs(best) || canonicalSrcKey(from) !== canonicalSrcKey(abs(best))) return undefined;
+
+  const entryOf = (url: string): string | undefined => entries.find((e) => abs(e.split(/\s+/)[0]) === url);
+  const bestWidth = widthOf(entryOf(abs(best)) ?? '');
+  const larger = { url: best, width: bestWidth };
+  if (entryOf(from)) return larger;
+  const paintedWidth = Number(from.match(/[?&](?:w|width)=(\d+)/i)?.[1]);
+  return bestWidth && paintedWidth < bestWidth ? larger : undefined;
+}
+
 /** Ordered, de-duped media candidates from an <img>/<source>-like element, each
  *  carrying its srcset `w` width when the markup declared one. */
 export function imageUrlsFromElement(el: Element): UrlCandidate[] {
@@ -76,7 +107,10 @@ export function imageUrlsFromElement(el: Element): UrlCandidate[] {
   };
 
   for (const attr of LAZY_SRC_ATTRS) push(el.getAttribute(attr));
-  push((el as HTMLImageElement).currentSrc || el.getAttribute('src'));
+  const painted = (el as HTMLImageElement).currentSrc || el.getAttribute('src');
+  const larger = painted ? largerRendition(el, painted) : undefined;
+  if (larger) push(larger.url, larger.width);
+  push(painted);
   for (const attr of LAZY_SRCSET_ATTRS) {
     const ss = el.getAttribute(attr);
     if (ss) {

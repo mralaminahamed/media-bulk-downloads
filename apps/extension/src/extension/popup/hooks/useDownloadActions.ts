@@ -1,13 +1,9 @@
 import { Dispatch, SetStateAction } from 'react';
-import { AppState, AudioFormat, DownloadBytesMessage, DownloadMessage, DownloadResponse, DownloadZipMessage, ImageInfo, SettingsData } from '@mbd/core/types';
-import { buildZip, zipFileName } from '@mbd/core/download/zip';
-import { convertImage, isConvertible } from '@mbd/core/download/convert/convert';
-import { u8ToBase64 } from '@mbd/core/download/base64';
-import { buildDownloadFilename } from '@mbd/core/collection/download-name';
+import { AppState, AudioFormat, ChromeMessage, DownloadMessage, DownloadResponse, ImageInfo, SettingsData } from '@mbd/core/types';
 import { hostFromUrl, registrableDomain, todayISO } from '@mbd/core/collection/paths';
 import { requestCaptureStream } from '@/extension/shared/active-tab/capture-stream-active';
-import { isSafeCaptureUrl } from '@mbd/core/download/stream/ssrf-guard';
-import { copyText, downloadText, mapWithConcurrency, sendRuntimeMessage } from '@/extension/popup/utils';
+import { requestWithProgress } from '@/extension/shared/active-tab/request-with-progress';
+import { copyText, downloadText } from '@/extension/popup/utils';
 import { downloadable } from '@/extension/popup/lib/appHelpers';
 
 /** A refused/undownloadable stream (#285): the item, the engine refusal code,
@@ -141,67 +137,21 @@ export function useDownloadActions({
     });
   };
 
-  /**
-   * Convert-on-download: raster images are fetched, re-encoded to the target
-   * format via canvas, and saved as bytes. Non-convertible items (video/audio,
-   * svg, gif, already-target) and any that fail download in their original form.
-   */
-  const convertAndDownload = async (list: ImageInfo[], target: 'png' | 'jpeg'): Promise<void> => {
-    const toConvert = list.filter((i) => isConvertible(i, target));
-    const passthrough = list.filter((i) => !isConvertible(i, target));
-    const sourcePage = await currentSourcePage();
-
-    if (passthrough.length) {
-      sendRuntimeMessage({ type: 'DOWNLOAD_IMAGES', images: passthrough, sourcePage } as DownloadMessage);
-    }
-    if (!toConvert.length) {
-      setState((prev) => ({ ...prev, status: `Sent ${passthrough.length} file${passthrough.length === 1 ? '' : 's'} to downloads…` }));
-      return;
-    }
-
-    setProgress({ label: 'Converting', done: 0, total: toConvert.length });
-    let done = 0;
-    let blocked = 0;
-    const failed: ImageInfo[] = [];
-    await mapWithConcurrency(toConvert, 3, async (img, index) => {
-      try {
-        if (!isSafeCaptureUrl(img.src)) {
-          blocked++;
-          return;
-        }
-        const res = await fetch(img.src);
-        if (!res.ok) throw new Error('fetch');
-        const converted = await convertImage(await res.blob(), target, {
-          preserveMetadata: settings.convertMetadata !== 'strip',
-        });
-        if (!converted) throw new Error('convert');
-        const filename = buildDownloadFilename({ ...img, ext: converted.ext }, index, settings, sourcePage.url);
-        const msg: DownloadBytesMessage = {
-          type: 'DOWNLOAD_BYTES', filename, b64: u8ToBase64(converted.bytes), mime: converted.mime,
-          source: {
-            src: img.src, kind: img.kind, type: img.type,
-            ...(img.thumbnailSrc ?? img.poster ? { thumbnailSrc: img.thumbnailSrc ?? img.poster } : {}),
-            sourcePageUrl: sourcePage.url,
-            ...(sourcePage.title ? { sourcePageTitle: sourcePage.title } : {}),
-            alt: img.alt, width: img.width, height: img.height, fileSize: img.fileSize, ext: converted.ext,
-          },
-        };
-        sendRuntimeMessage(msg);
-      } catch {
-        failed.push(img);
-      } finally {
-        setProgress({ label: 'Converting', done: ++done, total: toConvert.length });
-      }
-    });
+  /** Have the background build the files, mirroring its progress. It finishes the
+   *  job even if the popup closes. */
+  const requestFiles = async (label: string, total: number, build: (runId: string) => ChromeMessage): Promise<void> => {
+    setProgress({ label, done: 0, total });
+    const response = await requestWithProgress<DownloadResponse>(build, (done, of) => setProgress({ label, done, total: of }));
     setProgress(null);
+    setState((prev) => ({
+      ...prev,
+      status: response?.message ?? 'The extension didn’t answer. Reload the page, then try again.',
+    }));
+  };
 
-    if (failed.length) {
-      sendRuntimeMessage({ type: 'DOWNLOAD_IMAGES', images: failed, sourcePage } as DownloadMessage);
-    }
-    const okCount = toConvert.length - failed.length - blocked;
-    const failedNote = failed.length ? ` ${failed.length} couldn't convert — saving the original instead.` : '';
-    const blockedNote = blocked ? ` ${blocked} blocked.` : '';
-    setState((prev) => ({ ...prev, status: `Converted ${okCount} image${okCount === 1 ? '' : 's'} to ${target.toUpperCase()}.${failedNote}${blockedNote}` }));
+  const convertAndDownload = async (images: ImageInfo[], target: 'png' | 'jpeg'): Promise<void> => {
+    const sourcePage = await currentSourcePage();
+    await requestFiles('Converting', images.length, (runId) => ({ type: 'DOWNLOAD_CONVERTED', runId, images, target, settings, sourcePage }));
   };
 
   const handleBulkDownload = (): void => {
@@ -221,34 +171,8 @@ export function useDownloadActions({
 
   const handleDownloadZip = async (images: ImageInfo[]): Promise<void> => {
     if (!images.length) return;
-    setProgress({ label: 'Zipping', done: 0, total: images.length });
-
     const sourcePage = await currentSourcePage();
-    const { bytes, ok, failed } = await buildZip(images, settings, sourcePage.url, {
-      fetch: (...args) => fetch(...args),
-      onProgress: (done, total) => setProgress({ label: 'Zipping', done, total }),
-    });
-    setProgress(null);
-
-    if (ok === 0) {
-      setState((prev) => ({ ...prev, status: `Couldn't fetch files for the ZIP — downloading ${images.length} item${images.length === 1 ? '' : 's'} individually instead.` }));
-      void sendPlainDownload(images);
-      return;
-    }
-
-    if (failed.length) {
-      const fallback: DownloadMessage = { type: 'DOWNLOAD_IMAGES', images: failed, sourcePage };
-      chrome.runtime.sendMessage(fallback);
-    }
-
-    const filename = zipFileName(sourcePage.url);
-    const message: DownloadZipMessage = { type: 'DOWNLOAD_ZIP', b64: u8ToBase64(bytes), filename };
-    chrome.runtime.sendMessage(message, (response: DownloadResponse) => {
-      const error = chrome.runtime.lastError;
-      const base = error ? `Error: ${error.message || 'unknown error'}` : response.message;
-      const note = failed.length ? ` ${failed.length} couldn't be fetched — downloading those individually.` : '';
-      setState((prev) => ({ ...prev, status: `${base}${note}` }));
-    });
+    await requestFiles('Zipping', images.length, (runId) => ({ type: 'DOWNLOAD_ZIP', runId, images, settings, sourcePage }));
   };
 
   const handleBulkDownloadZip = (): void => void handleDownloadZip(downloadable(filteredImages));

@@ -1,5 +1,7 @@
-import type { CaptureRunMessage, FolderRescanMessage, FolderRescannedMessage, FolderRescanResult } from '@mbd/core/types';
+import type { CaptureRunMessage, MediaJobMessage, FolderRescanMessage, FolderRescannedMessage, FolderRescanResult } from '@mbd/core/types';
+import { runMediaJob } from '@/extension/capture/media-jobs';
 import { runCaptureInContext } from '@/extension/capture/run-in-context';
+import { sendRuntimeMessage } from '@/extension/popup/utils';
 import { rescanStoredFolder } from '@/extension/folder/scan';
 
 /**
@@ -11,7 +13,7 @@ import { rescanStoredFolder } from '@/extension/folder/scan';
  * bundle. Firefox/Safari run the same core in their background/extension page
  * (see platform/run-capture.ts) — this is the Chrome offscreen host only.
  *
- * It also rescans the user's duplicate-check folder, since the service worker
+ * It also runs the jobs that need image bytes (see capture/media-jobs.ts), and rescans the user's duplicate-check folder, since the service worker
  * cannot reliably use a stored folder handle.
  */
 export function installOffscreenCaptureHost(): void {
@@ -24,6 +26,14 @@ export function installOffscreenCaptureHost(): void {
           type: 'FOLDER_RESCANNED', scannedAt: (message as FolderRescanMessage).scannedAt, result,
         }))
         .then(() => sendResponse(true), () => sendResponse(false));
+      return true;
+    }
+    if (type === 'MEDIA_JOB') {
+      const { job } = message as MediaJobMessage;
+      const onProgress = (done: number, total: number): void => {
+        if (job.kind === 'zip') sendRuntimeMessage({ type: 'CAPTURE_PROGRESS', runId: job.runId, done, total });
+      };
+      void runMediaJob(job, onProgress).then(sendResponse);
       return true;
     }
     if (type !== 'CAPTURE_RUN') return;

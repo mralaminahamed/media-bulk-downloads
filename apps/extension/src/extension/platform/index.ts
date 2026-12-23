@@ -8,8 +8,9 @@
  */
 import type { Downloader, Notifier, HeaderRules, StreamCaptureHost, Capabilities } from '@mbd/platform';
 import { detectCapabilities } from '@mbd/platform';
-import { chromeDownloader, chromeNotifier, chromeHeaderRules, chromeCaptureHost } from './chrome';
+import { chromeDownloader, chromeNotifier, chromeHeaderRules, chromeCaptureHost, chromeRunMediaJob } from './chrome';
 import { firefoxDownloader, firefoxNotifier, firefoxHeaderRules, firefoxCaptureHost } from './firefox';
+import { runMediaJobInProcess, type RunMediaJob } from './media-job';
 import { safariDownloader, safariNotifier, safariHeaderRules, safariCaptureHost } from './safari';
 
 export interface Platform {
@@ -17,6 +18,7 @@ export interface Platform {
   notifier: Notifier;
   headerRules: HeaderRules;
   captureHost: StreamCaptureHost;
+  runMediaJob: RunMediaJob;
   capabilities: Capabilities;
 }
 
@@ -26,12 +28,12 @@ export interface Platform {
 export function selectPlatform(): Platform {
   const capabilities = detectCapabilities();
   if ((import.meta.env.BROWSER as string) === 'safari') {
-    return { downloader: safariDownloader, notifier: safariNotifier, headerRules: safariHeaderRules, captureHost: safariCaptureHost, capabilities };
+    return { downloader: safariDownloader, notifier: safariNotifier, headerRules: safariHeaderRules, captureHost: safariCaptureHost, runMediaJob: runMediaJobInProcess, capabilities };
   }
   if (import.meta.env.FIREFOX) {
-    return { downloader: firefoxDownloader, notifier: firefoxNotifier, headerRules: firefoxHeaderRules, captureHost: firefoxCaptureHost, capabilities };
+    return { downloader: firefoxDownloader, notifier: firefoxNotifier, headerRules: firefoxHeaderRules, captureHost: firefoxCaptureHost, runMediaJob: runMediaJobInProcess, capabilities };
   }
-  return { downloader: chromeDownloader, notifier: chromeNotifier, headerRules: chromeHeaderRules, captureHost: chromeCaptureHost, capabilities };
+  return { downloader: chromeDownloader, notifier: chromeNotifier, headerRules: chromeHeaderRules, captureHost: chromeCaptureHost, runMediaJob: chromeRunMediaJob, capabilities };
 }
 
 /** The selected platform for this build. Import this from the background. */

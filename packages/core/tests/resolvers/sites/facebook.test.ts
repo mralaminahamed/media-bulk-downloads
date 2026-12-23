@@ -271,3 +271,26 @@ describe('ingestSniffedFbMedia — very large batch (loop-push, not push(...spre
     expect(out.some((c) => c.url === `${CDN}/HUGE_199999_n.jpg`)).toBe(true);
   });
 });
+
+describe('images that are not the opened photo', () => {
+  const pageUrl = 'https://www.facebook.com/photo/?fbid=999';
+  const resolveIn = (html: string) => {
+    document.body.innerHTML = html;
+    const img = document.querySelector('img')!;
+    return facebookResolver.resolve(u(img.src), { allowNetwork: false, pageUrl, el: img });
+  };
+
+  it('does not give an avatar linked to a profile the identity of the page photo', () => {
+    ingestSniffedFbMedia([{ fbid: '999', kind: 'image', url: `${CDN}/main_n.jpg`, ext: 'jpg', width: 2048, height: 1536 }]);
+    expect(resolveIn(`<a href="/me"><img src="${CDN}/avatar_n.jpg"></a>`)).toEqual([]);
+  });
+
+  it('claims no identity for an unlinked image while the page photo is unknown', () => {
+    expect(resolveIn(`<div><img src="${CDN}/some_n.jpg"></div>`)).toEqual([]);
+  });
+
+  it('still upgrades the unlinked page photo once its original is known', () => {
+    ingestSniffedFbMedia([{ fbid: '999', kind: 'image', url: `${CDN}/main_n.jpg`, ext: 'jpg', width: 2048, height: 1536 }]);
+    expect(resolveIn(`<div><img src="${CDN}/small_n.jpg"></div>`)[0].url).toBe(`${CDN}/main_n.jpg`);
+  });
+});

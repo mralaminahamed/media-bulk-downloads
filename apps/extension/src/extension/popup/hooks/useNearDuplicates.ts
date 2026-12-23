@@ -2,12 +2,11 @@ import { Dispatch, RefObject, SetStateAction, useCallback, useRef, useState } fr
 import { AppState, FilterOptions, ImageInfo, SettingsData } from '@mbd/core/types';
 import { filterImagesBySettings, applyToolbarFilters, filterExcluded, isPendingOrStream, ExcludedMatchers } from '@mbd/core/collection/filters';
 import { markNearDuplicates, DedupInput, DEFAULT_NEAR_DUP_THRESHOLD } from '@mbd/core/collection/phash';
-import { fetchImageBytes, mapWithConcurrency } from '@/extension/popup/utils';
-import type { HashRequest, HashResponse } from '@/extension/popup/workers/phash.worker';
+import { askBackground, mapWithConcurrency } from '@/extension/popup/utils';
 
-/** How many image bytes to fetch at once. Matches the size-enrichment cap so a
+/** How many images to hash at once. Matches the size-enrichment cap so a
  *  dedup pass doesn't fire hundreds of simultaneous requests. */
-const DEDUP_FETCH_CONCURRENCY = 6;
+const HASH_CONCURRENCY = 6;
 
 export interface NearDuplicateProgress {
   done: number;
@@ -40,10 +39,8 @@ function isHashCandidate(img: ImageInfo): boolean {
 }
 
 /**
- * On-demand perceptual-hash near-duplicate pass (#198). Fetches each eligible
- * image's bytes (extension-origin, bypassing CORS) with bounded concurrency,
- * hashes them in a Web Worker off the main thread, clusters by Hamming distance,
- * and marks every non-keeper `nearDuplicate` so the default `duplicateState` filter
+ * On-demand perceptual-hash near-duplicate pass (#198). Has the background hash
+ * each eligible image, clusters them by Hamming distance, and marks every non-keeper `nearDuplicate` so the default `duplicateState` filter
  * hides it from the grid, ZIP, download, and select-all at once. Non-destructive:
  * marks live on the items and are reversed by a stricter re-run or shown via the
  * filter. Modelled on `enrichImageSizes` — a generation guard discards a pass that
@@ -83,52 +80,21 @@ export function useNearDuplicates({
     setRunning(true);
     setProgress({ done: 0, total: targets.length });
 
-    const worker = new Worker(new URL('../workers/phash.worker.ts', import.meta.url), { type: 'module' });
     const hashes = new Map<string, string>();
     let processed = 0;
-    const bump = (): void => {
-      processed++;
-      setProgress({ done: processed, total: targets.length });
-    };
+    const cancelled = new Promise<void>((resolve) => {
+      controller.signal.addEventListener('abort', () => resolve(), { once: true });
+    });
 
     try {
-      await new Promise<void>((resolve) => {
-        let inFlight = 0;
-        let fetchDone = false;
-        const finishIfIdle = (): void => {
-          if (fetchDone && inFlight === 0) resolve();
-        };
-
-        worker.onmessage = (e: MessageEvent<HashResponse>): void => {
-          const m = e.data;
-          if (m.type === 'HASHED') hashes.set(m.id, m.pHash);
-          inFlight--;
-          bump();
-          finishIfIdle();
-        };
-        worker.onerror = (): void => resolve();
-
-        void mapWithConcurrency(targets, DEDUP_FETCH_CONCURRENCY, async (img): Promise<void> => {
-          try {
-            if (controller.signal.aborted || generation !== genRef.current) return bump();
-            if (img.pHash) {
-              hashes.set(img.src, img.pHash);
-              return bump();
-            }
-            const bytes = await fetchImageBytes(img.src, controller.signal);
-            if (!bytes || controller.signal.aborted || generation !== genRef.current) return bump();
-            worker.postMessage({ type: 'HASH', id: img.src, bytes } satisfies HashRequest, [bytes]);
-            inFlight++;
-          } catch {
-            bump();
-          }
-        }).then(() => {
-          fetchDone = true;
-          finishIfIdle();
-        });
+      const hashAll = mapWithConcurrency(targets, HASH_CONCURRENCY, async (img): Promise<void> => {
+        if (controller.signal.aborted) return;
+        const pHash = img.pHash ?? (await askBackground<string | null>({ type: 'HASH_IMAGE', src: img.src }));
+        if (pHash) hashes.set(img.src, pHash);
+        if (!controller.signal.aborted) setProgress({ done: ++processed, total: targets.length });
       });
+      await Promise.race([hashAll, cancelled]);
     } finally {
-      worker.terminate();
       abortRef.current = null;
       setRunning(false);
       setProgress(null);
@@ -137,6 +103,11 @@ export function useNearDuplicates({
     const now = rawImagesRef.current;
     const sameSrcSet = now.length === startSrcs.size && now.every((i) => startSrcs.has(i.src));
     if (generation !== genRef.current || controller.signal.aborted || !sameSrcSet) return;
+
+    if (hashes.size < 2) {
+      setState((prev) => ({ ...prev, status: 'Couldn’t read enough of these images to compare them.' }));
+      return;
+    }
 
     const inputs: DedupInput[] = targets.flatMap((img) => {
       const pHash = hashes.get(img.src);

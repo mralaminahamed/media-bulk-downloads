@@ -21,6 +21,9 @@ vi.mock('@mbd/core/download/stream/dash', () => ({
 import { captureHls, HlsError } from '@mbd/core/download/stream/hls';
 import { captureDash, DashError } from '@mbd/core/download/stream/dash';
 
+vi.mock('@/extension/capture/media-jobs', () => ({ runMediaJob: vi.fn() }));
+import { runMediaJob } from '@/extension/capture/media-jobs';
+
 type Listener = (msg: unknown, sender: unknown, sendResponse: (r: unknown) => void) => unknown;
 
 function getListener(): Listener {
@@ -126,5 +129,15 @@ describe('offscreen capture host', () => {
     getListener()({ type: 'CAPTURE_RUN', runId: 'run-1', engine: 'hls', manifestUrl: 'https://x/m.m3u8', quality: 720, maxBytes: 1000 }, {}, sendResponse);
     await new Promise((r) => setTimeout(r, 0));
     expect(captureHls).toHaveBeenCalled();
+  });
+
+  it('runs a media job, broadcasting a ZIP\'s progress under its run id', async () => {
+    vi.mocked(runMediaJob).mockImplementation(async (_job, onProgress) => { onProgress(1, 2); return { failed: [] } as never; });
+    const sendResponse = vi.fn();
+    const job = { kind: 'zip', runId: 'zip-1', images: [], settings: {} };
+    expect(getListener()({ type: 'MEDIA_JOB', job }, {}, sendResponse)).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'CAPTURE_PROGRESS', runId: 'zip-1', done: 1, total: 2 });
+    expect(sendResponse).toHaveBeenCalledWith({ failed: [] });
   });
 });

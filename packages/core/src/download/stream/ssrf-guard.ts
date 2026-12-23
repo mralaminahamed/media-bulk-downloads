@@ -125,7 +125,7 @@ export function isSafeCaptureUrl(rawUrl: string): boolean {
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
 
-  const host = u.hostname.toLowerCase();
+  const host = u.hostname.toLowerCase().replace(/\.+$/, '');
   if (!host) return false;
   if (BLOCKED_HOST_EXACT.has(host)) return false;
   if (host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return false;

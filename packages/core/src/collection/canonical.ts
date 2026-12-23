@@ -116,6 +116,11 @@ const TRANSFORM_PARAMS = new Set([
   'resize', 'scale', 'zoom', 'fm', 'format', 'auto',
 ]);
 
+/** One-letter transform params double as identity (`?q=tbn:…`), so they are
+ *  only dropped when they hold a size or a quality. */
+const SHORT_TRANSFORM_PARAMS = new Set(['w', 'h', 's', 'q']);
+const SIZE_OR_QUALITY = /^(?:\d+(?:\.\d+)?(?:px|w|h|x)?|\d+x\d+|auto(?::\w+)?|)$/i;
+
 /**
  * The canonical identity key for a media src. A matching SRC_KEY_RULE decides;
  * otherwise: a real media-file path drops its whole query (identity is the path);
@@ -136,8 +141,9 @@ export function canonicalSrcKey(src: string): string {
   const host = u.hostname.toLowerCase();
   if (MEDIA_EXT.test(u.pathname)) return `${host}${u.pathname}`;
   const params = new URLSearchParams(u.search);
-  for (const k of [...params.keys()]) {
+  for (const [k, value] of [...params]) {
     const lk = k.toLowerCase();
+    if (SHORT_TRANSFORM_PARAMS.has(lk) && !SIZE_OR_QUALITY.test(value)) continue;
     if (VOLATILE_PARAMS.has(lk) || TRANSFORM_PARAMS.has(lk)) params.delete(k);
   }
   params.sort();

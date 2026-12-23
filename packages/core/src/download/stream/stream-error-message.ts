@@ -15,6 +15,7 @@ export function streamErrorMessage(code: string): string {
     case 'audio-unavailable': return 'This stream has no separate audio track to save as audio-only.';
     case 'mp3_transcode_failed': return 'The audio was extracted but couldn’t be converted to MP3 — try saving it as M4A instead.';
     case 'no-representations': return 'This stream has no downloadable video.';
+    case 'multi-part': return 'This stream is made of several separately encoded parts, often ads, so it can’t be saved as one file.';
     case 'unsupported': return 'This stream uses a format that can’t be captured.';
     case 'unsupported_browser': return 'Stream capture isn’t available in this browser yet.';
     case 'empty': return 'Nothing could be downloaded from this stream.';

@@ -72,3 +72,8 @@ describe('tiktokMediaFromJson — fail-closed', () => {
     expect(tiktokMediaFromJson(input as string | undefined)).toEqual([]);
   });
 });
+
+it('falls back to playAddr when bitrateInfo is not a list', () => {
+  const json = JSON.stringify({ __DEFAULT_SCOPE__: { 'webapp.video-detail': { itemInfo: { itemStruct: { id: '1', video: { bitrateInfo: {}, playAddr: 'https://v16-webapp.tiktok.com/a.mp4' } } } } } });
+  expect(tiktokMediaFromJson(json).map((c) => c.url)).toEqual(['https://v16-webapp.tiktok.com/a.mp4']);
+});

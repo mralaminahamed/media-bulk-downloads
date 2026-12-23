@@ -284,7 +284,8 @@ export interface RemoveHistoryMessage {
   src: string;
 }
 
-/** Add one item to Favourites. Routed through the background (single writer). */
+/** Add one item to Favourites. Routed through the background (single writer), which
+ *  replies with an error status when it couldn't be stored. */
 export interface AddFavouriteMessage {
   type: 'ADD_FAVOURITE';
   entry: FavouriteEntry;
@@ -321,20 +322,17 @@ export interface FolderRescannedMessage { type: 'FOLDER_RESCANNED'; scannedAt: n
 export type FolderRescanResult = { status: 'scanned'; count: number } | { status: 'gone' | 'denied' | 'failed' };
 
 /**
- * Download a pre-built ZIP archive. The archive is fetched + zipped in the
- * popup/bubble (which can fetch cross-origin and hold the bytes); the background
- * turns the bytes into a `data:` URL and hands them to chrome.downloads — the
- * service worker itself has no `URL.createObjectURL`. Routing through the
- * background also lets the on-page bubble (a content script, no downloads API)
- * use the same path, and survives the popup closing after it dispatches.
+ * Build one ZIP of these images and save it. `settings` are the sender's, with
+ * any per-site override applied. The background replies when the file is handed
+ * to the browser; closing the popup doesn't stop it.
  */
 export interface DownloadZipMessage {
   type: 'DOWNLOAD_ZIP';
-  /** Base64 of the archive bytes. Sent as a string, not a Uint8Array: Chrome
-   *  JSON-serializes runtime messages, which turns a typed array into a plain
-   *  indexed object (losing .length) — a base64 string always round-trips. */
-  b64: string;
-  filename: string;
+  /** Tags this job's CAPTURE_PROGRESS broadcasts. */
+  runId: string;
+  images: ImageInfo[];
+  settings: SettingsData;
+  sourcePage?: { url: string; title?: string };
 }
 
 /**
@@ -350,37 +348,36 @@ export interface DownloadTextMessage {
   mime: string;
 }
 
-/**
- * Save arbitrary bytes (a canvas-converted image) as a file. Like DOWNLOAD_ZIP
- * but with a caller-supplied mime — the background encodes a `data:` URL so it
- * works from the popup and the bubble. Fire-and-forget.
- */
-export interface DownloadBytesMessage {
-  type: 'DOWNLOAD_BYTES';
-  filename: string;
-  /** Base64 of the file bytes — a string so it survives Chrome's JSON message
-   *  serialization (a Uint8Array would arrive as an indexed object). */
-  b64: string;
-  mime: string;
-  /** Original media identity so a converted image is recorded to history (the
-   *  "already downloaded" mark + dedup) like a plain download. Absent → not
-   *  recorded. */
-  source?: {
-    src: string;
-    kind: ImageInfo['kind'];
-    type: string;
-    thumbnailSrc?: string;
-    sourcePageUrl: string;
-    sourcePageTitle?: string;
-    /** Provenance for the metadata sidecar (#284): the original alt/dimensions
-     *  and the output extension (so the sidecar's `format` reflects the saved
-     *  file). Absent → sidecar falls back to type / null dimensions. */
-    alt?: string;
-    width?: number;
-    height?: number;
-    fileSize?: number;
-    ext?: string;
-  };
+/** Convert these images to `target` and save them; ones that can't be converted
+ *  are saved as they are. Otherwise like DOWNLOAD_ZIP. */
+export interface DownloadConvertedMessage extends Omit<DownloadZipMessage, 'type'> {
+  type: 'DOWNLOAD_CONVERTED';
+  target: 'png' | 'jpeg';
+}
+
+/** Compute an image's perceptual hash; replies with the hash, or null. */
+export interface HashImageMessage {
+  type: 'HASH_IMAGE';
+  src: string;
+}
+
+/** Work that needs an image's bytes, run where streams are captured. */
+export type MediaJob =
+  | { kind: 'zip'; runId: string; images: ImageInfo[]; settings: SettingsData; sourcePageUrl?: string }
+  | { kind: 'convert'; src: string; target: 'png' | 'jpeg'; preserveMetadata: boolean }
+  | { kind: 'hash'; src: string };
+
+export interface MediaJobResult {
+  /** `blobUrl` is absent when nothing could be fetched. */
+  zip: { blobUrl?: string; failed: ImageInfo[] };
+  convert: { blobUrl: string; ext: string } | null;
+  hash: string | null;
+}
+
+/** Background → offscreen document: run one job. */
+export interface MediaJobMessage {
+  type: 'MEDIA_JOB';
+  job: MediaJob;
 }
 
 /**
@@ -573,7 +570,9 @@ export type ChromeMessage =
   | QueueOpenMessage
   | DownloadZipMessage
   | DownloadTextMessage
-  | DownloadBytesMessage
+  | DownloadConvertedMessage
+  | HashImageMessage
+  | MediaJobMessage
   | RestoreDataMessage
   | GetSettingsMessage
   | SettingsChangedMessage

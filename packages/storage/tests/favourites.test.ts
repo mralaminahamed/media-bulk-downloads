@@ -71,3 +71,19 @@ describe('restoreFavourites', () => {
     expect(store[0].time).toBe(9);
   });
 });
+
+describe('addFavourite — reports whether it was stored', () => {
+  beforeEach(() => {
+    (chrome.storage.local.get as Mock).mockReset().mockResolvedValue({ favourites: [f('a', 1)] });
+    (chrome.storage.local.set as Mock).mockReset().mockResolvedValue(undefined);
+  });
+  it('true when kept', async () => expect(await addFavourite(f('b', 2))).toBe(true));
+  it('false when it alone is over the size limit, keeping the others', async () => {
+    expect(await addFavourite(f(`data:image/png;base64,${'A'.repeat(1_100_000)}`, 2))).toBe(false);
+    expect((chrome.storage.local.set as Mock).mock.lastCall![0].favourites.map((x: FavouriteEntry) => x.src)).toEqual(['a']);
+  });
+  it('false when storage is full', async () => {
+    (chrome.storage.local.set as Mock).mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+    expect(await addFavourite(f('b', 2))).toBe(false);
+  });
+});
