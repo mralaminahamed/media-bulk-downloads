@@ -1,4 +1,50 @@
-import { ImageInfo, PageType } from '@mbd/core/types';
+import { ImageInfo, PageFix, PageType } from '@mbd/core/types';
+import { isInjectableUrl } from '@/extension/shared/injectable-url';
+
+const RELOAD_TIMEOUT_MS = 20_000;
+
+/** The page's content script can't be reached, and the user can fix it. */
+export class PageAccessError extends Error {
+  constructor(message: string, readonly fix: PageFix) {
+    super(message);
+    this.name = 'PageAccessError';
+  }
+}
+
+async function explainUnreachable(url: string | undefined, raw: string): Promise<Error> {
+  if (!url) return new Error(raw);
+  if (!isInjectableUrl(url) || !/^https?:/i.test(url)) {
+    return new Error("The browser doesn't let extensions read this kind of page.");
+  }
+  const { protocol, hostname } = new URL(url);
+  const allowed = await chrome.permissions.contains({ origins: [`${protocol}//${hostname}/*`] }).catch(() => true);
+  return allowed
+    ? new PageAccessError(
+        "The extension isn't running in this tab yet. Reload the tab to start it. If this message comes back, the browser doesn't let extensions read this page.",
+        'reload',
+      )
+    : new PageAccessError("The extension doesn't have permission to read websites. Allow access to find media here.", 'allow');
+}
+
+/** Reloads the active tab, resolving once it has loaded (or after a time limit). */
+export async function reloadActiveTab(): Promise<void> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tabId = tab?.id;
+  if (tabId == null) return;
+  await new Promise<void>((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      resolve();
+    };
+    const onUpdated = (id: number, change: { status?: string }): void => {
+      if (id === tabId && change.status === 'complete') finish();
+    };
+    const timer = setTimeout(finish, RELOAD_TIMEOUT_MS);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.reload(tabId).catch(finish);
+  });
+}
 
 /**
  * Collects images from the active tab by messaging its content script.
@@ -13,7 +59,7 @@ export async function collectFromActiveTab(): Promise<ImageInfo[]> {
   return new Promise<ImageInfo[]>((resolve, reject) => {
     chrome.tabs.sendMessage(tab.id as number, 'GET_IMAGES', (images: ImageInfo[]) => {
       if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message || 'unknown error'));
+        void explainUnreachable(tab.url, chrome.runtime.lastError.message || 'unknown error').then(reject);
         return;
       }
       resolve(Array.isArray(images) ? images : []);

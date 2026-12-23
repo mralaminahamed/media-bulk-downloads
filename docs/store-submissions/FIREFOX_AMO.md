@@ -31,7 +31,7 @@ so all three stores match.
 - [ ] **Firefox account** created and the AMO developer agreement accepted at [addons.mozilla.org/developers](https://addons.mozilla.org/developers/).
 - [ ] `wxt.config.ts` sets the Firefox `gecko.id`, `strict_min_version: '140.0'`, and `data_collection_permissions: { required: ['none'] }`. `yarn build:firefox` emits
   `apps/extension/.output/firefox-mv3/manifest.json`.
-- [ ] Permissions match what ships: `downloads`, `downloads.open`, `storage`, `tabs`, `contextMenus`, host `<all_urls>`; optional `notifications` and `declarativeNetRequestWithHostAccess` (both
+- [ ] Permissions match what ships: `downloads`, `downloads.open`, `storage`, `tabs`, `contextMenus`, `alarms`, host `<all_urls>`; optional `notifications` and `declarativeNetRequestWithHostAccess` (both
   requested at runtime). Note: `offscreen` is **Chrome-only**: `wxt.config.ts` omits it from the Firefox build (Firefox has no `chrome.offscreen`, and AMO rejects the permission). HLS/DASH stream
   capture still works: on Firefox it runs the shared capture core in the DOM-capable background page instead of an offscreen document.
 - [ ] Icons 16/32/48/64/128 present (`apps/extension/src/public/icon/`). ✅ already in the build; AMO uses the manifest icons (no separate store logo).
@@ -170,6 +170,10 @@ the user asks. No browsing history is collected or sent.
 page"; on an image/video/audio element, "Download this media", "Download image
 (original quality)", "Add image to Favourites") so the user can act without
 opening the popup. Each triggers the same local download the popup performs.
+
+**alarms**: wakes the background script so a failed download is retried on time
+after the browser has suspended it. It only resumes the user's own pending
+downloads.
 
 > **No `offscreen` on Firefox.** The Chrome/Edge builds use an `offscreen`
 > document to capture HLS/DASH streams; Firefox has no `chrome.offscreen`, so

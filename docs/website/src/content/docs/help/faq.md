@@ -45,6 +45,20 @@ blocks fall back to individual downloads automatically.
 
 ## Finding media
 
+### It says "Can't read this page"
+
+The message comes with a button that fixes the usual causes:
+
+- **Allow access:** the extension isn't allowed to read websites. This can happen
+  in Firefox when site access is turned off. Choose **Allow access** and accept
+  the browser's prompt. If the popup closes, open it again.
+- **Reload this tab:** the tab was open before the extension was installed or
+  allowed. Reloading starts the extension in that tab. Save anything you have
+  typed in the page first.
+
+If there is no such button, the browser doesn't let extensions read that page.
+Browser settings pages and the extension stores are examples.
+
 ### The extension found nothing, or missed images
 
 - Some pages load media only as you scroll. Run **Deep scan** to auto-scroll and

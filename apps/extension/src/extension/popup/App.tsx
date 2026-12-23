@@ -396,7 +396,7 @@ const App: React.FC<AppProps> = ({
           <SkeletonGrid thumbnailSize={settings.thumbnailSize} />
         ) : total === 0 ? (
           state.status ? (
-            <ErrorState message={state.status} onRetry={fetchImages} />
+            <ErrorState message={state.status} fix={state.pageFix} onRetry={fetchImages} />
           ) : (
             <EmptyState onRefresh={fetchImages} />
           )

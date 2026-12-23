@@ -229,6 +229,11 @@ export async function handleDownloadChanged(change: DownloadChange): Promise<voi
   void notifyIfDrained();
 }
 
+/** Wakes the worker for a retry: it is suspended after about 30 s idle, which
+ *  discards the timer. 30 s is the shortest delay chrome.alarms accepts. */
+export const RETRY_ALARM = 'download-retry';
+const MIN_ALARM_MS = 30_000;
+
 let nudgeTimer: ReturnType<typeof setTimeout> | null = null;
 let nudgeReadyAt = Infinity;
 
@@ -236,6 +241,7 @@ function scheduleNudgeAt(readyAt: number, delayMs: number): void {
   if (nudgeTimer && nudgeReadyAt <= readyAt) return;
   if (nudgeTimer) clearTimeout(nudgeTimer);
   nudgeReadyAt = readyAt;
+  void chrome.alarms?.create(RETRY_ALARM, { when: Math.max(readyAt, Date.now() + MIN_ALARM_MS) });
   nudgeTimer = setTimeout(() => {
     nudgeTimer = null;
     nudgeReadyAt = Infinity;

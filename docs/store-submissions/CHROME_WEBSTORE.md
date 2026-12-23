@@ -14,7 +14,7 @@ Version at time of writing: **1.3.0** · Manifest **V3**.
 
 - [ ] One-time **$5 developer registration** paid on the [Developer Dashboard](https://chrome.google.com/webstore/devconsole).
 - [ ] `wxt.config.ts` name/description correct; version comes from `apps/extension/package.json`. `yarn build` emits `apps/extension/.output/chrome-mv3/manifest.json`.
-- [ ] Permissions match what ships: `downloads`, `downloads.open`, `storage`, `tabs`, `contextMenus`, `offscreen`, host `<all_urls>`.
+- [ ] Permissions match what ships: `downloads`, `downloads.open`, `storage`, `tabs`, `contextMenus`, `alarms`, `offscreen`, host `<all_urls>`.
 - [ ] `minimum_chrome_version: 109` is set in the Chrome/Edge manifest (the `chrome.offscreen` floor for HLS/DASH capture); the Firefox manifest omits it and pins `gecko.strict_min_version` instead.
 - [ ] Optional permissions declared: `notifications` and `declarativeNetRequestWithHostAccess` (both requested at runtime, not at install; see §4).
 - [ ] `commands` (keyboard shortcuts) and the MAIN-world content scripts (page + Instagram/X/Facebook/Pinterest/MangaDex media sniffers plus the all-URLs HLS sniffer) are present. No extra permission needed, but note them for review (see §4).
@@ -176,6 +176,14 @@ Adds right-click menu items — "Download all media on this page", and, on an
 image/video/audio element, "Download this media", "Download image (original
 quality)", and "Add image to Favourites" — so the user can act without opening
 the popup. The items only trigger the same local download the popup performs.
+```
+
+**alarms**
+
+```
+Wakes the background service worker so a failed download is retried on time.
+The browser suspends the worker after about 30 seconds idle, which discards an
+ordinary timer. The alarm only resumes the user's own pending downloads.
 ```
 
 **offscreen**

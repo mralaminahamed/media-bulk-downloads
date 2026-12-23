@@ -96,7 +96,8 @@ like clicking any link on a web page.
 See the extension's Chrome Web Store listing for a plain-language justification of
 each permission. In short: `downloads`/`downloads.open` save and open your files,
 `storage` keeps your settings and history on your device, `tabs` labels downloads
-with their source page, and host access lets the extension read media on the page
+with their source page, `alarms` wakes the extension to retry a failed download,
+and host access lets the extension read media on the page
 you are using.
 
 Two permissions are optional and requested only when you turn the matching

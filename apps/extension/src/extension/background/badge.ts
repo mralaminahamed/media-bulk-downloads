@@ -1,6 +1,7 @@
 import { ImageInfo } from '@mbd/core/types';
 import { filterImagesBySettings, filterExcluded } from '@mbd/core/collection/filters';
 import { currentSettings, excludedCache, settingsReady, excludedReady } from '@/extension/background/state';
+import { isInjectableUrl } from '@/extension/shared/injectable-url';
 
 export const BADGE_COLOR = '#4F46E5';
 export const BADGE_ALERT_COLOR = '#DC2626';
@@ -31,18 +32,6 @@ export function ackDownloadAlerts(): void {
   if (!downloadAlertActive()) return;
   alertsAcked = true;
   updateAllTabsBadges();
-}
-
-/**
- * Whether the on-page bubble can be injected into a given URL. Content scripts
- * don't run on browser pages, the extension gallery, or the Chrome Web Store.
- */
-export function isInjectableUrl(url: string | undefined): boolean {
-  if (!url || !/^(https?|file):/i.test(url)) return false;
-  if (/^https:\/\/chromewebstore\.google\.com/i.test(url)) return false;
-  if (/^https:\/\/chrome\.google\.com\/webstore/i.test(url)) return false;
-  if (/^https:\/\/addons\.mozilla\.org/i.test(url)) return false;
-  return true;
 }
 
 /**

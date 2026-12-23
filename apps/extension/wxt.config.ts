@@ -19,6 +19,7 @@ export default defineConfig({
       'storage',
       'tabs',
       'contextMenus',
+      'alarms',
       ...(browser === 'firefox' || browser === 'safari' ? [] : ['offscreen']),
     ],
     optional_permissions: browser === 'safari' ? [] : ['notifications', 'declarativeNetRequestWithHostAccess'],
